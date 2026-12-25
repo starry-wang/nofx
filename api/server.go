@@ -24,6 +24,7 @@ import (
 
 // Server HTTP API server
 type Server struct {
+	researchOnly    bool
 	router          *gin.Engine
 	traderManager   *manager.TraderManager
 	store           *store.Store
@@ -46,6 +47,12 @@ func NewServer(traderManager *manager.TraderManager, st *store.Store, cryptoServ
 
 	// Create crypto handler
 	cryptoHandler := NewCryptoHandler(cryptoService)
+
+	if ResearchOnly() {
+		s := &Server{researchOnly: true, router: router, store: st, cryptoHandler: cryptoHandler, port: port}
+		s.setupResearchRoutes()
+		return s
+	}
 
 	// Create debate store and handler
 	debateStore := store.NewDebateStore(st.DB())
@@ -215,6 +222,7 @@ func (s *Server) handleGetSystemConfig(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{
 		"registration_enabled": cfg.RegistrationEnabled,
+		"research_only":        s.researchOnly,
 		"btc_eth_leverage":     10, // Default value
 		"altcoin_leverage":     5,  // Default value
 	})
@@ -1433,14 +1441,13 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 		}
 	}
 
-	// Reload all traders for this user to make new config take effect immediately
-	err = s.traderManager.LoadUserTradersFromStore(s.store, userID)
-	if err != nil {
-		logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
-		// Don't return error here since model config was successfully updated to database
+	if !s.researchOnly {
+		if err := s.traderManager.LoadUserTradersFromStore(s.store, userID); err != nil {
+			logger.Infof("⚠️ Failed to reload user traders into memory: %v", err)
+		}
 	}
 
-	logger.Infof("✓ AI model config updated: %+v", req.Models)
+	logger.Info("✓ AI model config updated")
 	c.JSON(http.StatusOK, gin.H{"message": "Model configuration updated"})
 }
 
@@ -2430,30 +2437,32 @@ func (s *Server) handleGetSupportedExchanges(c *gin.Context) {
 func (s *Server) Start() error {
 	addr := fmt.Sprintf(":%d", s.port)
 	logger.Infof("🌐 API server starting at http://localhost%s", addr)
-	logger.Infof("📊 API Documentation:")
-	logger.Infof("  • GET  /api/health           - Health check")
-	logger.Infof("  • GET  /api/traders          - Public AI trader leaderboard top 50 (no auth required)")
-	logger.Infof("  • GET  /api/competition      - Public competition data (no auth required)")
-	logger.Infof("  • GET  /api/top-traders      - Top 5 trader data (no auth required, for performance comparison)")
-	logger.Infof("  • GET  /api/equity-history?trader_id=xxx - Public return rate historical data (no auth required, for competition)")
-	logger.Infof("  • GET  /api/equity-history-batch?trader_ids=a,b,c - Batch get historical data (no auth required, performance comparison optimization)")
-	logger.Infof("  • GET  /api/traders/:id/public-config - Public trader config (no auth required, no sensitive info)")
-	logger.Infof("  • POST /api/traders          - Create new AI trader")
-	logger.Infof("  • DELETE /api/traders/:id    - Delete AI trader")
-	logger.Infof("  • POST /api/traders/:id/start - Start AI trader")
-	logger.Infof("  • POST /api/traders/:id/stop  - Stop AI trader")
-	logger.Infof("  • GET  /api/models           - Get AI model config")
-	logger.Infof("  • PUT  /api/models           - Update AI model config")
-	logger.Infof("  • GET  /api/exchanges        - Get exchange config")
-	logger.Infof("  • PUT  /api/exchanges        - Update exchange config")
-	logger.Infof("  • GET  /api/status?trader_id=xxx     - Specified trader's system status")
-	logger.Infof("  • GET  /api/account?trader_id=xxx    - Specified trader's account info")
-	logger.Infof("  • GET  /api/positions?trader_id=xxx  - Specified trader's position list")
-	logger.Infof("  • GET  /api/decisions?trader_id=xxx  - Specified trader's decision log")
-	logger.Infof("  • GET  /api/decisions/latest?trader_id=xxx - Specified trader's latest decisions")
-	logger.Infof("  • GET  /api/statistics?trader_id=xxx - Specified trader's statistics")
-	logger.Infof("  • GET  /api/performance?trader_id=xxx - Specified trader's AI learning performance analysis")
-	logger.Info()
+	if !s.researchOnly {
+		logger.Infof("📊 API Documentation:")
+		logger.Infof("  • GET  /api/health           - Health check")
+		logger.Infof("  • GET  /api/traders          - Public AI trader leaderboard top 50 (no auth required)")
+		logger.Infof("  • GET  /api/competition      - Public competition data (no auth required)")
+		logger.Infof("  • GET  /api/top-traders      - Top 5 trader data (no auth required, for performance comparison)")
+		logger.Infof("  • GET  /api/equity-history?trader_id=xxx - Public return rate historical data (no auth required, for competition)")
+		logger.Infof("  • GET  /api/equity-history-batch?trader_ids=a,b,c - Batch get historical data (no auth required, performance comparison optimization)")
+		logger.Infof("  • GET  /api/traders/:id/public-config - Public trader config (no auth required, no sensitive info)")
+		logger.Infof("  • POST /api/traders          - Create new AI trader")
+		logger.Infof("  • DELETE /api/traders/:id    - Delete AI trader")
+		logger.Infof("  • POST /api/traders/:id/start - Start AI trader")
+		logger.Infof("  • POST /api/traders/:id/stop  - Stop AI trader")
+		logger.Infof("  • GET  /api/models           - Get AI model config")
+		logger.Infof("  • PUT  /api/models           - Update AI model config")
+		logger.Infof("  • GET  /api/exchanges        - Get exchange config")
+		logger.Infof("  • PUT  /api/exchanges        - Update exchange config")
+		logger.Infof("  • GET  /api/status?trader_id=xxx     - Specified trader's system status")
+		logger.Infof("  • GET  /api/account?trader_id=xxx    - Specified trader's account info")
+		logger.Infof("  • GET  /api/positions?trader_id=xxx  - Specified trader's position list")
+		logger.Infof("  • GET  /api/decisions?trader_id=xxx  - Specified trader's decision log")
+		logger.Infof("  • GET  /api/decisions/latest?trader_id=xxx - Specified trader's latest decisions")
+		logger.Infof("  • GET  /api/statistics?trader_id=xxx - Specified trader's statistics")
+		logger.Infof("  • GET  /api/performance?trader_id=xxx - Specified trader's AI learning performance analysis")
+		logger.Info()
+	}
 
 	s.httpServer = &http.Server{
 		Addr:    addr,

@@ -1,5 +1,6 @@
 export interface SystemConfig {
   beta_mode: boolean
+  research_only?: boolean
   registration_enabled?: boolean
 }
 

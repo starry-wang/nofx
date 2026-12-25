@@ -7,19 +7,18 @@ import (
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-	"io"
-	"math"
+
 	"net/http"
 	"nofx/decision"
 	"nofx/paper"
 	"nofx/store"
-	"strconv"
+
 	"strings"
 	"sync"
-	"time"
 )
 
 type experimentConfig struct {
+	Days   int     `json:"days"`
 	Name   string  `json:"name"`
 	Symbol string  `json:"symbol"`
 	Cap    float64 `json:"cap"`
@@ -29,6 +28,14 @@ type experimentConfig struct {
 	Cost   float64 `json:"cost"`
 }
 type experiment struct {
+	Engine  string `json:"engine,omitempty"`
+	Start   string `json:"start,omitempty"`
+	Follow  bool   `json:"follow"`
+	Stopped bool   `json:"stopped"`
+	Checked string `json:"checked,omitempty"`
+	Warning string `json:"warning,omitempty"`
+	Parent  string `json:"parent,omitempty"`
+	Rule    string `json:"rule,omitempty"`
 	experimentConfig
 	ID        string          `json:"id"`
 	Version   int             `json:"version"`
@@ -39,56 +46,18 @@ type experiment struct {
 
 type paperService struct {
 	s       *Server
-	candles func(context.Context, string) ([]paper.Bar, error)
+	candles func(context.Context, string, int) ([]paper.Bar, error)
 	locks   sync.Map
 }
 
-func okxBars(ctx context.Context, symbol string) ([]paper.Bar, error) {
-	if symbol != "BTC-USDT" && symbol != "ETH-USDT" {
-		return nil, errors.New("symbol")
-	}
-	req, err := http.NewRequestWithContext(ctx, "GET", "https://www.okx.com/api/v5/market/candles?instId="+symbol+"&bar=1Dutc&limit=300", nil)
-	if err != nil {
-		return nil, err
-	}
-	res, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	var data struct {
-		Data [][]string `json:"data"`
-	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&data) != nil {
-		return nil, errors.New("upstream")
-	}
-	var bars []paper.Bar
-	var last int64
-	for i := len(data.Data) - 1; i >= 0; i-- {
-		r := data.Data[i]
-		if len(r) < 9 || r[8] != "1" {
-			continue
-		}
-		stamp, e := strconv.ParseInt(r[0], 10, 64)
-		o, e1 := strconv.ParseFloat(r[1], 64)
-		cl, e2 := strconv.ParseFloat(r[4], 64)
-		if e != nil || e1 != nil || e2 != nil || !(o > 0 && cl > 0) || math.IsInf(o+cl, 0) || stamp%86400000 != 0 || (last != 0 && stamp-last != 86400000) || stamp+86400000 > time.Now().UnixMilli() {
-			return nil, errors.New("bar")
-		}
-		bars = append(bars, paper.Bar{Day: time.UnixMilli(stamp).UTC().Format("2006-01-02"), Open: o, Close: cl})
-		last = stamp
-	}
-	if len(bars) < 260 {
-		return nil, errors.New("history")
-	}
-	return bars, nil
-}
-
 func (s *Server) registerPaper(g *gin.RouterGroup) {
-	p := &paperService{s: s, candles: okxBars}
+	p := &paperService{s: s, candles: historyBars}
 	g.GET("/paper", p.handle)
 	g.POST("/paper", p.handle)
 	g.POST("/paper/:id/step", p.handle)
+	g.POST("/paper/:id/follow", p.follow)
+	g.POST("/paper/:id/stop", p.follow)
+	go p.loop()
 }
 func failPaper(c *gin.Context, status int, message string) { c.JSON(status, gin.H{"error": message}) }
 
@@ -156,15 +125,22 @@ func (p *paperService) handle(c *gin.Context) {
 			}
 			modes = append(modes, "ai", "hybrid")
 		}
-		bars, err := p.candles(c.Request.Context(), cfg.Symbol)
-		if err != nil || len(bars) <= 200 {
+		if cfg.Days == 0 {
+			cfg.Days = 365
+		}
+		if cfg.Days != 365 && cfg.Days != 1095 {
+			failPaper(c, 400, "请选择365或1095日")
+			return
+		}
+		bars, err := p.candles(c.Request.Context(), cfg.Symbol, cfg.Days+200)
+		if err != nil || len(bars) != cfg.Days+200 {
 			failPaper(c, 502, "OKX 日线获取失败或不完整，未创建实验")
 			return
 		}
-		run := experiment{experimentConfig: cfg, ID: uuid.NewString(), Day: bars[199].Day, Remaining: len(bars) - 200}
+		run := experiment{Engine: dailyVersion, Start: bars[200].Day, experimentConfig: cfg, ID: uuid.NewString(), Day: bars[199].Day, Remaining: len(bars) - 200}
 		for _, m := range modes {
 			a := paper.New(m)
-			a.History = []paper.Point{}
+			a.BuyOnce = m == "hold"
 			run.Accounts = append(run.Accounts, a)
 		}
 		raw, _ := json.Marshal(run)
@@ -180,7 +156,7 @@ func (p *paperService) handle(c *gin.Context) {
 		Steps   int  `json:"steps"`
 		Version *int `json:"version"`
 	}
-	if c.ShouldBindJSON(&in) != nil || in.Version == nil || (in.Steps != 1 && in.Steps != 20) {
+	if c.ShouldBindJSON(&in) != nil || in.Version == nil || (in.Steps != 1 && in.Steps != 20 && in.Steps != 1095) {
 		failPaper(c, 400, "步数或版本不正确")
 		return
 	}
@@ -196,7 +172,7 @@ func (p *paperService) handle(c *gin.Context) {
 		failPaper(c, 404, "实验不存在")
 		return
 	}
-	if json.Unmarshal([]byte(raw), &run) != nil || json.Unmarshal([]byte(data), &bars) != nil || run.Version != *in.Version || run.Remaining <= 0 || len(bars)-run.Remaining < 200 {
+	if json.Unmarshal([]byte(raw), &run) != nil || json.Unmarshal([]byte(data), &bars) != nil || run.Version != *in.Version || run.Follow || run.Remaining <= 0 || len(bars)-run.Remaining < 200 {
 		failPaper(c, 409, "已结束或已更新，请刷新")
 		return
 	}

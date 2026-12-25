@@ -13,6 +13,7 @@ type Bar struct {
 }
 
 type Account struct {
+	BuyOnce bool    `json:"buyOnce,omitempty"`
 	Mode    string  `json:"mode"`
 	Cash    float64 `json:"cash"`
 	Qty     float64 `json:"qty"`
@@ -65,6 +66,13 @@ func Step(a *Account, b []Bar, i int, cap, feeBps, slipBps, aiTarget, aiCost flo
 		switch a.Mode {
 		case "hold":
 			reason = "固定仓位基准"
+			if a.BuyOnce {
+				reason = "首次按上限买入，此后不再平衡"
+				if len(a.History) > 0 {
+					target = a.Qty * day.Open / (a.Cash + a.Qty*day.Open)
+					reason = "持有，不再平衡"
+				}
+			}
 		case "ma200", "hybrid":
 			if i < 200 {
 				return errors.New("MA200 预热不足")
@@ -115,7 +123,7 @@ func Step(a *Account, b []Bar, i int, cap, feeBps, slipBps, aiTarget, aiCost flo
 		k = (1-slip)*(1-fee) - 1
 	}
 	trade := diff / (1 + target*k)
-	if math.Abs(trade) < 1e-9 && target > 0 {
+	if (a.Mode == "hold" && a.BuyOnce && len(a.History) > 0) || (math.Abs(trade) < 1e-9 && target > 0) {
 		trade = 0
 	}
 	cost := trade * k
@@ -125,6 +133,9 @@ func Step(a *Account, b []Bar, i int, cap, feeBps, slipBps, aiTarget, aiCost flo
 		return errors.New("费用超过账户余额")
 	}
 	cash, qty = math.Max(cash, 0), math.Max(qty, 0)
+	if trade == 0 {
+		qty = a.Qty
+	}
 	nav := cash + qty*day.Close
 	if !nonnegative(nav) || !nonnegative(cost) || !nonnegative(a.Cost+cost) || !nonnegative(a.AIcost+aiCost) {
 		return errors.New("账户计算异常")

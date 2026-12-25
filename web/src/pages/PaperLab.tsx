@@ -49,6 +49,15 @@ type Account = {
 type Run = {
   id: string
   version: number
+  engine?: string
+  days?: number
+  start?: string
+  follow?: boolean
+  stopped?: boolean
+  checked?: string
+  warning?: string
+  rule?: string
+  parent?: string
   name: string
   symbol: string
   cap: number
@@ -125,7 +134,11 @@ function Results({ run }: { run: Run }) {
         </div>
         {points.length === 1 ? (
           <p className="py-10 text-center text-[#929eae]">
-            各组已独立建账，推进首日后展示净值曲线。
+            {run.follow
+              ? run.stopped
+                ? '停止前没有结算记录。'
+                : '等待首个 UTC 记账日收盘后自动结算。'
+              : '各组已独立建账，推进首日后展示净值曲线。'}
           </p>
         ) : (
           <div className="h-64">
@@ -226,7 +239,7 @@ function Results({ run }: { run: Run }) {
         <p className={muted + ' mt-3'}>
           {base.history.length < 30
             ? '不足 30 日，暂不计算窗口统计。'
-            : `${base.history.length - 29} 个重叠窗口，胜基准指同期净值涨幅严格高于持有组，不代表未来胜率。`}{' '}
+            : `${base.history.length - 29} 个 30 日窗口中，统计同期净值涨幅严格高于基准的比例。相邻窗口重叠，并非独立样本，不代表未来胜率。`}{' '}
           触及 15% 回撤，非基准组下一期开盘模拟退出；跳空可能扩大损失。
         </p>
       </section>
@@ -331,12 +344,16 @@ function Workspace({ token }: { token: string }) {
     [models, setModels] = useState<Model[]>([]),
     [id, select] = useState(''),
     [model, choose] = useState(''),
+    [revision, refresh] = useState(0),
     [busy, lock] = useState(true),
     [error, warn] = useState(''),
     [creating, create] = useState(false)
   const active = runs.find((r) => r.id === id) || runs[0]
+  const source = active?.parent && runs.find((r) => r.id === active.parent)
   useEffect(() => {
     let alive = true
+    lock(true)
+    warn('')
     request(token)
       .then((data) => {
         if (alive) {
@@ -354,7 +371,7 @@ function Workspace({ token }: { token: string }) {
     return () => {
       alive = false
     }
-  }, [token])
+  }, [token, revision])
   async function save(path: string, data: unknown) {
     if (busy) return
     lock(true)
@@ -379,6 +396,7 @@ function Workspace({ token }: { token: string }) {
     void save('', {
       name,
       symbol: d.get('symbol'),
+      days: Number(d.get('days')),
       cap: Number(d.get('cap')) / 100,
       fee: Number(d.get('fee')),
       slip: Number(d.get('slip')),
@@ -387,6 +405,8 @@ function Workspace({ token }: { token: string }) {
     })
   }
   function step(steps: number) {
+    if (active.follow || !active.remaining || (active.model && steps !== 1))
+      return
     if (
       active.model &&
       !window.confirm(
@@ -396,6 +416,25 @@ function Workspace({ token }: { token: string }) {
       return
     void save('/' + encodeURIComponent(active.id) + '/step', {
       steps,
+      version: active.version,
+    })
+  }
+  function follow(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const rule = new FormData(e.currentTarget).get('rule')
+    void save('/' + encodeURIComponent(active.id) + '/follow', {
+      rule,
+      version: active.version,
+    })
+  }
+  function stop() {
+    if (
+      !window.confirm(
+        '永久停止本组前向模拟？将保留现有账本，不再自动结算，无法恢复。'
+      )
+    )
+      return
+    void save('/' + encodeURIComponent(active.id) + '/stop', {
       version: active.version,
     })
   }
@@ -423,6 +462,7 @@ function Workspace({ token }: { token: string }) {
             >
               {runs.map((r) => (
                 <option value={r.id} key={r.id}>
+                  {r.follow ? (r.stopped ? '已停止' : '前向') : '回放'} ·{' '}
                   {r.name} · {r.symbol}
                 </option>
               ))}
@@ -447,7 +487,8 @@ function Workspace({ token }: { token: string }) {
           {error}　
           <button
             className="underline"
-            onClick={() => window.location.reload()}
+            disabled={busy}
+            onClick={() => refresh((n) => n + 1)}
           >
             刷新核对
           </button>
@@ -460,10 +501,10 @@ function Workspace({ token }: { token: string }) {
       )}
       {creating ? (
         <form onSubmit={submit} className={panel}>
-          <h2 className="text-lg font-semibold">新建对照组</h2>
+          <h2 className="text-lg font-semibold">新建历史回放</h2>
           <p className={muted}>
             持有基准、MA200 与动量账户使用相同行情和费用。选择模型后增加 AI
-            及混合账户。
+            及混合账户。仅规则回放完成后，可选择一条规则开启独立的前向模拟。
           </p>
           <fieldset
             disabled={busy}
@@ -484,6 +525,13 @@ function Workspace({ token }: { token: string }) {
               <select className={input} name="symbol">
                 <option>BTC-USDT</option>
                 <option>ETH-USDT</option>
+              </select>
+            </label>
+            <label className="grid gap-2">
+              回放区间
+              <select className={input} name="days" defaultValue="365">
+                <option value="365">最近 365 日</option>
+                <option value="1095">最近 1,095 日</option>
               </select>
             </label>
             {(
@@ -554,8 +602,21 @@ function Workspace({ token }: { token: string }) {
             <div className={panel + ' flex flex-wrap items-center gap-4'}>
               <div>
                 <strong>
-                  {active.symbol}　{active.day} · 剩余 {active.remaining} 日
+                  {active.symbol} ·{' '}
+                  {active.follow
+                    ? `前向模拟 · ${active.stopped ? '已永久停止' : '自动结算已开启'}`
+                    : `历史回放 · ${active.day} · 剩余 ${active.remaining} 日`}
                 </strong>
+                <p className={muted}>
+                  {active.follow
+                    ? `${active.rule === 'ma200' ? 'MA200' : '63 日动量'} · 首个记账日 ${active.start} UTC · ${active.accounts[0]?.history?.length ? `已结算至 ${active.day}` : '暂无结算'}`
+                    : active.start &&
+                      `起始 ${active.start} UTC · ${active.days} 日 · `}
+                  {active.follow && ' · '}
+                  {active.engine === 'daily-v2'
+                    ? '基准按上限一次买入，之后不再平衡'
+                    : '旧版基准每日再平衡至仓位上限'}
+                </p>
                 <p className={muted}>
                   上限 {pct(active.cap)}　手续费 {active.fee} bp　滑点{' '}
                   {active.slip} bp　
@@ -564,26 +625,113 @@ function Workspace({ token }: { token: string }) {
                     : '规则实验'}
                 </p>
               </div>
-              <div className="flex ml-auto gap-2">
-                <button
-                  disabled={busy || !active.remaining}
-                  onClick={() => step(1)}
-                  className={button}
-                >
-                  {active.remaining ? '推进 1 日' : '回放结束'}
-                </button>
-                {!active.model && active.remaining >= 20 && (
+              {active.follow ? (
+                <div className="ml-auto flex flex-wrap gap-2">
                   <button
                     disabled={busy}
                     className={input}
-                    onClick={() => step(20)}
+                    onClick={() => refresh((n) => n + 1)}
                   >
-                    推进 20 日
+                    刷新状态
                   </button>
-                )}
-              </div>
+                  {!active.stopped && (
+                    <button
+                      disabled={busy}
+                      className={input + ' text-red-400'}
+                      onClick={stop}
+                    >
+                      永久停止
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="flex flex-wrap ml-auto gap-2">
+                  <button
+                    disabled={busy || !active.remaining}
+                    onClick={() => step(1)}
+                    className={button}
+                  >
+                    {active.remaining ? '推进 1 日' : '回放结束'}
+                  </button>
+                  {!active.model && active.remaining >= 20 && (
+                    <button
+                      disabled={busy}
+                      className={input}
+                      onClick={() => step(20)}
+                    >
+                      推进 20 日
+                    </button>
+                  )}
+                  {!active.model && active.remaining > 1 && (
+                    <button
+                      disabled={busy}
+                      className={input}
+                      onClick={() => step(1095)}
+                    >
+                      一次跑完
+                    </button>
+                  )}
+                </div>
+              )}
+              {active.follow && (
+                <div className={muted + ' w-full'}>
+                  {source && (
+                    <button
+                      className="underline mr-3"
+                      disabled={busy}
+                      onClick={() => select(source.id)}
+                    >
+                      来源回放：{source.name}
+                    </button>
+                  )}
+                  最近检查：
+                  {active.checked
+                    ? new Date(active.checked).toLocaleString() + '（本地时间）'
+                    : '暂无'}
+                  <p>
+                    {active.stopped
+                      ? '仅保留账本，不再自动结算。'
+                      : '后端运行时每 15 分钟检查已收盘日线，按前一日收盘信号、次日开盘价格模拟。缺漏日期事后补算，不是实时成交。'}
+                  </p>
+                  {active.warning && (
+                    <p role="alert" className="text-yellow-400 break-words">
+                      {active.warning}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
-            <Results key={active.id} run={active} />
+            {!active.follow &&
+              !active.model &&
+              active.engine === 'daily-v2' &&
+              active.remaining === 0 && (
+                <form
+                  key={active.id}
+                  className={panel + ' flex flex-wrap gap-3 items-center'}
+                  onSubmit={follow}
+                >
+                  <div className="flex-1 min-w-56">
+                    <h2 className="font-semibold">前向模拟</h2>
+                    <p className={muted}>
+                      继承仓位和费用设置。基准与所选规则各从 10,000 USDT
+                      重新开始，次日（UTC）起按日记账。不下单，不调用模型。
+                    </p>
+                  </div>
+                  <select
+                    name="rule"
+                    aria-label="前向模拟规则"
+                    disabled={busy}
+                    className={input}
+                  >
+                    <option value="ma200">MA200 均线趋势</option>
+                    <option value="momentum">63 日动量</option>
+                  </select>
+                  <button disabled={busy} className={button}>
+                    开启前向模拟
+                  </button>
+                </form>
+              )}
+            <Results key={'results:' + active.id} run={active} />
           </>
         )
       )}

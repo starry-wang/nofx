@@ -1,6 +1,7 @@
 package main
 
 import (
+	"net/http"
 	"nofx/api"
 	"nofx/auth"
 	"nofx/backtest"
@@ -101,6 +102,13 @@ func main() {
 	auth.SetJWTSecret(cfg.JWTSecret)
 	logger.Info("🔑 JWT secret configured")
 
+	// Never construct exchange clients, restore traders or run position sync in research mode.
+	if api.ResearchOnly() {
+		logger.Info("Research only: live traders, exchange access and position sync disabled")
+		serve(api.NewServer(nil, st, cryptoService, nil, cfg.APIServerPort))
+		return
+	}
+
 	// Start WebSocket market monitor FIRST (before loading traders that may need market data)
 	// This ensures WSMonitorCli is initialized before any trader tries to access it
 	go market.NewWSMonitor(150).Start(nil)
@@ -146,10 +154,14 @@ func main() {
 		}
 	}
 
-	// Start API server
-	server := api.NewServer(traderManager, st, cryptoService, backtestManager, cfg.APIServerPort)
+	serve(api.NewServer(traderManager, st, cryptoService, backtestManager, cfg.APIServerPort))
+	traderManager.StopAll()
+	logger.Info("✅ System shut down safely")
+}
+
+func serve(server *api.Server) {
 	go func() {
-		if err := server.Start(); err != nil {
+		if err := server.Start(); err != nil && err != http.ErrServerClosed {
 			logger.Fatalf("❌ Failed to start API server: %v", err)
 		}
 	}()
@@ -158,15 +170,15 @@ func main() {
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 
-	logger.Info("✅ System started successfully, waiting for trading commands...")
+	logger.Info("✅ System started successfully")
 	logger.Info("📌 Tip: Use Ctrl+C to stop the system")
 
 	<-quit
 	logger.Info("📴 Shutdown signal received, closing system...")
 
-	// Stop all traders
-	traderManager.StopAll()
-	logger.Info("✅ System shut down safely")
+	if err := server.Shutdown(); err != nil {
+		logger.Warnf("API shutdown failed: %v", err)
+	}
 }
 
 // newSharedMCPClient creates a shared MCP AI client (for backtesting)

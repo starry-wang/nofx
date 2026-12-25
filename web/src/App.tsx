@@ -120,7 +120,8 @@ function truncateAddress(address: string, startLen = 6, endLen = 4): string {
 function App() {
   const { language, setLanguage } = useLanguage()
   const { user, token, logout, isLoading } = useAuth()
-  const { loading: configLoading } = useSystemConfig()
+  const { loading: configLoading, config } = useSystemConfig()
+  const fullMode = !configLoading && config && !config.research_only
   const [route, setRoute] = useState(window.location.pathname)
 
   // 从URL路径读取初始页面状态（支持刷新保持页面）
@@ -226,7 +227,7 @@ function App() {
 
   // 获取trader列表（仅在用户登录时）
   const { data: traders, error: tradersError } = useSWR<TraderInfo[]>(
-    user && token ? 'traders' : null,
+    fullMode && user && token ? 'traders' : null,
     api.getTraders,
     {
       refreshInterval: 10000,
@@ -236,7 +237,7 @@ function App() {
 
   // 获取exchanges列表（用于显示交易所名称）
   const { data: exchanges } = useSWR<Exchange[]>(
-    user && token ? 'exchanges' : null,
+    fullMode && user && token ? 'exchanges' : null,
     api.getExchangeConfigs,
     {
       refreshInterval: 60000, // 1分钟刷新一次
@@ -264,7 +265,7 @@ function App() {
 
   // 如果在trader页面，获取该trader的数据
   const { data: status } = useSWR<SystemStatus>(
-    currentPage === 'trader' && selectedTraderId
+    fullMode && currentPage === 'trader' && selectedTraderId
       ? `status-${selectedTraderId}`
       : null,
     () => api.getStatus(selectedTraderId),
@@ -276,7 +277,7 @@ function App() {
   )
 
   const { data: account } = useSWR<AccountInfo>(
-    currentPage === 'trader' && selectedTraderId
+    fullMode && currentPage === 'trader' && selectedTraderId
       ? `account-${selectedTraderId}`
       : null,
     () => api.getAccount(selectedTraderId),
@@ -288,7 +289,7 @@ function App() {
   )
 
   const { data: positions } = useSWR<Position[]>(
-    currentPage === 'trader' && selectedTraderId
+    fullMode && currentPage === 'trader' && selectedTraderId
       ? `positions-${selectedTraderId}`
       : null,
     () => api.getPositions(selectedTraderId),
@@ -300,7 +301,7 @@ function App() {
   )
 
   const { data: decisions } = useSWR<DecisionRecord[]>(
-    currentPage === 'trader' && selectedTraderId
+    fullMode && currentPage === 'trader' && selectedTraderId
       ? `decisions/latest-${selectedTraderId}-${decisionsLimit}`
       : null,
     () => api.getLatestDecisions(selectedTraderId, decisionsLimit),
@@ -312,7 +313,7 @@ function App() {
   )
 
   const { data: stats } = useSWR<Statistics>(
-    currentPage === 'trader' && selectedTraderId
+    fullMode && currentPage === 'trader' && selectedTraderId
       ? `statistics-${selectedTraderId}`
       : null,
     () => api.getStatistics(selectedTraderId),
@@ -377,6 +378,19 @@ function App() {
   }
   if (route === '/register') {
     return <RegisterPage />
+  }
+  if (config?.research_only) {
+    if (!user || !token) return <LoginPage />
+    return <div className="min-h-screen bg-[#0B0E11] text-[#EAECEF]">
+      <header className="fixed inset-x-0 top-0 z-50 flex h-16 items-center gap-4 border-b border-[#2b3139] bg-[#101419] px-4 text-sm">
+        <a href="/paper" className="font-bold text-[#f0b90b]">Starry <span className="hidden sm:inline">Quant Lab</span></a>
+        <a href="/paper">日线模拟</a><a href="/market">市场</a>
+        <span className="ml-auto text-emerald-400">仅研究</span><button onClick={() => logout()}>退出</button>
+      </header>
+      {route === '/market' ? <main className="pt-16"><MarketPulse /></main> :
+        <main className="mx-auto max-w-[1600px] px-4 pb-8 pt-20"><PaperLab key={user.id} /></main>}
+      <footer className="p-4 text-center text-xs text-gray-400"><a href="https://github.com/starry-wang/nofx/tree/dev">Starry Quant Lab · AGPL 源码</a></footer>
+    </div>
   }
   if (route === '/faq') {
     return (

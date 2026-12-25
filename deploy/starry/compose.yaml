@@ -11,6 +11,7 @@ services:
     volumes:
       - ./state/app:/app
     environment:
+      STARRY_RESEARCH_ONLY: "1"
       API_SERVER_PORT: "8080"
       REGISTRATION_ENABLED: "${REGISTRATION_ENABLED:-false}"
       MAX_USERS: "${MAX_USERS:-1}"

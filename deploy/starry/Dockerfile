@@ -6,6 +6,7 @@ COPY . .
 RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /starry .
 
 FROM alpine:3.22 AS api
+ENV STARRY_RESEARCH_ONLY=1
 RUN apk add --no-cache ca-certificates tzdata
 COPY --from=go-build /starry /usr/local/bin/starry
 WORKDIR /app

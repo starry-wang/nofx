@@ -19,15 +19,15 @@ func TestPaperAPI(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer st.DB().Close()
-	p := paperService{s: &Server{store: st}, candles: func(context.Context, string) ([]paper.Bar, error) {
+	p := paperService{s: &Server{store: st}, candles: func(context.Context, string, int) ([]paper.Bar, error) {
 		b := []paper.Bar{}
-		for i := 1; i <= 299; i++ {
-			b = append(b, paper.Bar{Day: fmt.Sprintf("%03d", i), Open: float64(i), Close: float64(i)})
+		for i := 1; i <= 565; i++ {
+			b = append(b, paper.Bar{Day: fmt.Sprintf("%04d", i), Open: float64(i), Close: float64(i)})
 		}
 		return b, nil
 	}}
 	if os.Getenv("CHECK_OKX") == "1" {
-		p.candles = okxBars
+		p.candles = historyBars
 	}
 	r := gin.New()
 	r.Use(func(c *gin.Context) { c.Set("user_id", c.GetHeader("Account")) })
@@ -62,12 +62,12 @@ func TestPaperAPI(t *testing.T) {
 	if strings.Contains(send("b", "", "", 200), a.ID) || !strings.Contains(send("a", "", "", 200), a.ID) {
 		t.Fatal("isolation")
 	}
-	for v := 1; v <= 4; v++ {
-		if json.Unmarshal([]byte(send("a", path, fmt.Sprintf(`{"steps":20,"version":%d}`, v), 200)), &a) != nil {
+	for v := 1; v <= 1; v++ {
+		if json.Unmarshal([]byte(send("a", path, fmt.Sprintf(`{"steps":1095,"version":%d}`, v), 200)), &a) != nil {
 			t.Fatal("decode")
 		}
 	}
-	if a.Remaining != 0 || len(a.Accounts[0].History) < 98 {
+	if a.Remaining != 0 || len(a.Accounts[0].History) != 365 {
 		t.Fatal("incomplete")
 	}
 	for _, ac := range a.Accounts {
