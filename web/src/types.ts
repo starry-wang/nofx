@@ -442,6 +442,9 @@ export interface PromptSectionsConfig {
 export interface StrategyConfig {
   extensions?: {
     enabled: boolean;
+    mode?: 'fixed' | 'auto';
+    allowed_tools?: string[];
+    files?: Record<string, string>;
     endpoint: string;
     tool: string;
     arguments: Record<string, unknown>;

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import type { StrategyConfig } from '../../types'
+import { SkillFolder, fileIssue } from './SkillFolder'
 
 type Config = NonNullable<StrategyConfig['extensions']>
 type Tool = { name: string; description?: string; inputSchema?: unknown }
@@ -27,7 +28,13 @@ function validEndpoint(endpoint: string) {
   if (endpoint === oracle) return true
   try {
     const u = new URL(endpoint)
-    return u.protocol === 'https:' && !u.username && !u.password && !u.hash
+    return (
+      u.protocol === 'https:' &&
+      !u.username &&
+      !u.password &&
+      !u.hash &&
+      !u.search
+    )
   } catch {
     return false
   }
@@ -37,17 +44,37 @@ export function extensionIssue(
   raw: string,
   zh: boolean
 ) {
-  if (!parse(raw))
+  if (c?.mode !== 'auto' && !parse(raw))
     return zh
       ? '工具参数必须是 JSON 对象，例如 {}。'
       : 'Arguments must be a JSON object, e.g. {}.'
   if (!c) return ''
+  const files = c.files || {}
+  if (Object.keys(files).length) {
+    if (c.mode !== 'auto')
+      return zh
+        ? '配套文件仅支持自动模式，请切换或删除配套文件。'
+        : 'Use auto mode or remove companion files.'
+    if (!c.skill?.trim())
+      return zh ? '请填写 SKILL.md 内容。' : 'Provide SKILL.md instructions.'
+    const issue = fileIssue(files, (a, b) => (zh ? a : b))
+    if (issue) return issue
+  }
   if (bytes(c.skill || '') > limit)
     return zh ? 'Skill 超过 64 KiB。' : 'Skill exceeds 64 KiB.'
   if (c.endpoint && !validEndpoint(c.endpoint))
     return zh
       ? '请使用公开 HTTPS 地址或本机 Digital Oracle。'
       : 'Use public HTTPS or local Digital Oracle.'
+  if (c.mode === 'auto') {
+    if ((c.allowed_tools || []).length > 12)
+      return zh ? '最多允许 12 个工具。' : 'Up to 12 tools.'
+    if (c.enabled && (c.endpoint ? !c.allowed_tools?.length : !c.skill?.trim()))
+      return zh
+        ? '请发现并勾选工具；仅使用 Skill 时请清除 MCP 地址并填写 Skill。'
+        : 'Discover and allow tools, or clear MCP and provide a Skill.'
+    return ''
+  }
   if (
     c.enabled &&
     (!!c.endpoint !== !!c.tool?.trim() || (!c.endpoint && !c.skill?.trim()))
@@ -72,6 +99,8 @@ export function ExtensionsEditor({
   const { language } = useLanguage()
   const t = (zh: string, en: string) => (language === 'zh' ? zh : en)
   const c = { ...empty, ...config }
+  const auto = c.mode === 'auto'
+  const allowed = c.allowed_tools || []
   const [tools, setTools] = useState<Tool[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -80,7 +109,10 @@ export function ExtensionsEditor({
   function patch(fields: Partial<Config>, text = raw) {
     setError('')
     setResult(null)
-    if (fields.endpoint !== undefined) setTools([])
+    if (fields.endpoint !== undefined) {
+      setTools([])
+      fields.allowed_tools = []
+    }
     onChange({ ...c, ...fields, arguments: parse(text) || {} }, text)
   }
   async function request(action: 'list' | 'call') {
@@ -111,7 +143,7 @@ export function ExtensionsEditor({
         }
       )
       const body = await r.json()
-      if (!r.ok) throw Error(body.error || `HTTP ${r.status}`)
+      if (!r.ok || body.error) throw Error(body.error || `HTTP ${r.status}`)
       if (action === 'list') {
         setTools(body.tools || [])
         if (!body.tools?.length) setError(t('未发现工具', 'No tools found'))
@@ -159,10 +191,39 @@ export function ExtensionsEditor({
         />
         {t('启用策略扩展', 'Enable strategy extensions')}
       </label>
+      <div className="flex gap-2">
+        {(['fixed', 'auto'] as const).map((mode) => (
+          <button
+            type="button"
+            className={btn + ' aria-pressed:ring-1 aria-pressed:ring-[#F0B90B]'}
+            aria-pressed={(c.mode || 'fixed') === mode}
+            key={mode}
+            onClick={() => {
+              if ((c.mode || 'fixed') !== mode)
+                patch({ mode, tool: '', allowed_tools: [] }, '{}')
+            }}
+          >
+            {mode === 'auto'
+              ? t('自动 · 模型按需调用', 'Auto · model chooses')
+              : t('固定工具与参数', 'Fixed tool & arguments')}
+          </button>
+        ))}
+      </div>
       <p className="text-[#9DA8B7] leading-relaxed">
+        {auto
+          ? t(
+              '测试和实时决策时，模型按需读取 Skill 与配套文件，并可自行生成参数调用勾选的工具。预览不调用。切换模式或地址会重置工具及参数。',
+              'During tests and live decisions the model may read Skill files and choose allowed tools and arguments. Preview does not call tools. Changing mode or URL resets selections and arguments.'
+            )
+          : t(
+              '启用后，预览、测试和实时决策都会使用指定参数调用所选工具。配套文件请切换到自动模式。',
+              'When enabled, preview, tests and live decisions call the configured tool with fixed arguments. Switch to auto for companion files.'
+            )}
+      </p>
+      <p className="text-[#F0B90B] leading-relaxed">
         {t(
-          '随当前用户策略保存。MCP 和 Skill 可单独使用。启用后，预览、测试与实时 AI 决策会向工具发送指定参数，将结果和 Skill 加入用户提示词。回测不调用。仅使用可信只读工具，请勿填写密钥。',
-          'Saved with your strategy. Use either or both. When enabled, preview, tests and live AI decisions send the configured arguments to the tool and include results and Skill in the user prompt. No backtest calls. Trusted read-only tools only; no secrets.'
+          '仅使用可信只读工具。参数可能包含策略数据并发往外部服务；工具结果和 Skill 内容可能发送给模型。请勿填入密钥或隐私。可仅使用 Skill；回测不调用。',
+          'Trusted read-only tools only. Arguments may disclose strategy data to external services. Tool outputs and Skill content may reach your model. No secrets or private data. Skill-only supported. No backtest calls.'
         )}
       </p>
       {disabled && (
@@ -172,18 +233,22 @@ export function ExtensionsEditor({
       )}
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <span>MCP · Streamable HTTP</span>
-        <button
-          type="button"
-          className={btn}
-          onClick={() =>
-            patch(
-              { endpoint: oracle, tool: 'oracle_snapshot' },
-              JSON.stringify({ topic: 'btc_crypto' }, null, 2)
-            )
-          }
-        >
-          Digital Oracle · BTC
-        </button>
+        {[oracle, 'https://oracle.komako.me/mcp'].map((endpoint) => (
+          <button
+            key={endpoint}
+            type="button"
+            className={btn}
+            onClick={() =>
+              patch(
+                { endpoint, tool: auto ? '' : 'oracle_snapshot' },
+                auto ? '{}' : JSON.stringify({ topic: 'btc_crypto' }, null, 2)
+              )
+            }
+          >
+            Digital Oracle ·{' '}
+            {endpoint === oracle ? t('本机', 'Local') : t('官方', 'Official')}
+          </button>
+        ))}
         <button
           type="button"
           className={btn}
@@ -210,7 +275,7 @@ export function ExtensionsEditor({
         >
           {t('发现工具', 'Discover tools')}
         </button>
-        {tools.length > 0 && (
+        {!auto && tools.length > 0 && (
           <select
             className="min-w-0 flex-1 bg-[#0B0E11] rounded-md"
             aria-label="MCP tools"
@@ -228,42 +293,101 @@ export function ExtensionsEditor({
           </select>
         )}
       </div>
-      <input
-        className={input}
-        aria-label="MCP tool"
-        placeholder={t('工具名', 'Tool name')}
-        value={c.tool || ''}
-        onChange={(e) => patch({ tool: e.target.value.trim() })}
-      />
-      {selected && (
-        <details>
-          <summary className="cursor-pointer text-[#F0B90B]">
-            inputSchema · {selected.name}
-          </summary>
-          <p className="break-words my-2">{selected.description}</p>
-          <pre className="max-h-44 overflow-auto">
-            {JSON.stringify(selected.inputSchema || {}, null, 2)}
-          </pre>
-        </details>
+      {auto ? (
+        <div className="space-y-2">
+          <p>
+            {t('允许模型调用', 'Allowed tools')} · {allowed.length}/12
+          </p>
+          {allowed
+            .filter((name) => !tools.some((v) => v.name === name))
+            .map((name) => (
+              <label key={name} className="block break-all">
+                <input
+                  type="checkbox"
+                  checked
+                  onChange={() =>
+                    patch({ allowed_tools: allowed.filter((x) => x !== name) })
+                  }
+                />{' '}
+                {name} ·{' '}
+                {t('未重新确认，点击发现工具', 'Unverified; rediscover')}
+              </label>
+            ))}
+          <div className="max-h-64 overflow-auto space-y-2">
+            {tools.map((v) => (
+              <div key={v.name} className="border-b border-[#2B3139] pb-2">
+                <label className="break-all">
+                  <input
+                    type="checkbox"
+                    checked={allowed.includes(v.name)}
+                    disabled={!allowed.includes(v.name) && allowed.length >= 12}
+                    onChange={(e) =>
+                      patch({
+                        allowed_tools: e.target.checked
+                          ? [...allowed, v.name]
+                          : allowed.filter((name) => name !== v.name),
+                      })
+                    }
+                  />{' '}
+                  {v.name}
+                </label>
+                <p className="text-[#9DA8B7] my-1 break-words">
+                  {v.description}
+                </p>
+                <details>
+                  <summary className="cursor-pointer text-[#F0B90B]">
+                    inputSchema
+                  </summary>
+                  <pre className="max-h-40 overflow-auto">
+                    {JSON.stringify(v.inputSchema || {}, null, 2)}
+                  </pre>
+                </details>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        <>
+          <input
+            className={input}
+            aria-label="MCP tool"
+            placeholder={t('工具名', 'Tool name')}
+            value={c.tool || ''}
+            onChange={(e) => patch({ tool: e.target.value.trim() })}
+          />
+          {selected && (
+            <details>
+              <summary className="cursor-pointer text-[#F0B90B]">
+                inputSchema · {selected.name}
+              </summary>
+              <p className="break-words my-2">{selected.description}</p>
+              <pre className="max-h-44 overflow-auto">
+                {JSON.stringify(selected.inputSchema || {}, null, 2)}
+              </pre>
+            </details>
+          )}
+          <label className="block">
+            {t('工具参数', 'Arguments')} · JSON
+            <textarea
+              className={input + ' mt-1'}
+              rows={4}
+              value={raw}
+              aria-invalid={!parse(raw)}
+              onChange={(e) => patch({}, e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className={btn}
+            disabled={
+              !validEndpoint(c.endpoint) || !c.tool?.trim() || !parse(raw)
+            }
+            onClick={() => request('call')}
+          >
+            {t('试调用（立即发送参数）', 'Test call (sends arguments now)')}
+          </button>
+        </>
       )}
-      <label className="block">
-        {t('工具参数', 'Arguments')} · JSON
-        <textarea
-          className={input + ' mt-1'}
-          rows={4}
-          value={raw}
-          aria-invalid={!parse(raw)}
-          onChange={(e) => patch({}, e.target.value)}
-        />
-      </label>
-      <button
-        type="button"
-        className={btn}
-        disabled={!validEndpoint(c.endpoint) || !c.tool?.trim() || !parse(raw)}
-        onClick={() => request('call')}
-      >
-        {t('试调用（立即发送参数）', 'Test call (sends arguments now)')}
-      </button>
       {busy && <span role="status"> {t('处理中…', 'Working…')}</span>}
       {result !== null && (
         <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-words p-2 bg-[#0B0E11]">
@@ -300,6 +424,15 @@ export function ExtensionsEditor({
       <p className="text-[#9DA8B7]">
         UTF-8 · {bytes(c.skill || '')} / 65536 bytes
       </p>
+      {(auto || Object.keys(c.files || {}).length > 0) && (
+        <SkillFolder
+          files={c.files || {}}
+          t={t}
+          btn={btn}
+          apply={(skill, files) => patch({ skill, files })}
+          remove={(files) => patch({ files })}
+        />
+      )}
       {error && (
         <p role="alert" className="text-red-400 break-words">
           {error}

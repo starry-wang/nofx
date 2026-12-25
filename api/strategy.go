@@ -498,7 +498,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 
 	// If requesting real AI call
 	if req.RunRealAI && req.AIModelID != "" {
-		aiResponse, aiErr := s.runRealAITest(userID, req.AIModelID, systemPrompt, userPrompt)
+		aiResponse, aiErr := s.runRealAITest(c,engine,userID, req.AIModelID, systemPrompt, userPrompt)
 		if aiErr != nil {
 			c.JSON(http.StatusOK, gin.H{
 				"system_prompt":   systemPrompt,
@@ -538,7 +538,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 }
 
 // runRealAITest Execute real AI test call
-func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string) (string, error) {
+func (s *Server) runRealAITest(c *gin.Context,engine *decision.StrategyEngine,userID, modelID, systemPrompt, userPrompt string) (string, error) {
 	// Get AI model configuration
 	model, err := s.store.AIModel().Get(userID, modelID)
 	if err != nil {
@@ -586,7 +586,7 @@ func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string)
 	}
 
 	// Call AI API
-	response, err := aiClient.CallWithMessages(systemPrompt, userPrompt)
+	response, err := engine.Complete(c.Request.Context(),aiClient,systemPrompt,userPrompt,true)
 	if err != nil {
 		return "", fmt.Errorf("AI API call failed: %w", err)
 	}

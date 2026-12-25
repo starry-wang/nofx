@@ -221,14 +221,25 @@ func (s *session) list(ctx context.Context) ([]Tool, error) {
 	return nil, errors.New("too many MCP tool pages")
 }
 
+func callBudget(endpoint, name string) time.Duration {
+	// Oracle aggregates many independent providers with a 55s inner deadline
+	// and a 60s tool deadline. Keep discovery and all other tools at 20s.
+	if name == "oracle_snapshot" && (endpoint == localOracle || endpoint == "https://oracle.komako.me/mcp") {
+		return 70 * time.Second
+	}
+	return timeout
+}
+
 func Call(ctx context.Context, endpoint, name string, args json.RawMessage) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	budget := callBudget(endpoint, name)
+	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
 	s, err := open(endpoint)
 	if err != nil {
 		return "", err
 	}
 	defer s.client.CloseIdleConnections()
+	s.client.Timeout = budget
 	return s.call(ctx, name, args)
 }
 func (s *session) call(ctx context.Context, name string, args json.RawMessage) (string, error) {

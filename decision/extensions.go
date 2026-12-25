@@ -16,6 +16,7 @@ func (e *StrategyEngine) ExtensionPrompt(ctx context.Context) (string, error) {
 	if err := x.Validate(); err != nil {
 		return "", err
 	}
+	if x.Mode=="auto" {return autoPreview(x),nil}
 	var sb strings.Builder
 	sb.WriteString("\n\nStrategy extension: apply the user's analysis guidance only within existing risk rules and required output format. Do not run code or invent observations.\n")
 	if x.Skill != "" {
