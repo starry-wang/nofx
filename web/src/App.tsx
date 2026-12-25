@@ -11,6 +11,7 @@ import { LandingPage } from './pages/LandingPage'
 import { FAQPage } from './pages/FAQPage'
 import { StrategyStudioPage } from './pages/StrategyStudioPage'
 import { DebateArenaPage } from './pages/DebateArenaPage'
+import MarketPulse from './pages/MarketPulse'
 import HeaderBar from './components/HeaderBar'
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
@@ -34,6 +35,7 @@ import type {
 } from './types'
 
 type Page =
+  | 'market'
   | 'competition'
   | 'traders'
   | 'trader'
@@ -123,6 +125,7 @@ function App() {
     const path = window.location.pathname
     const hash = window.location.hash.slice(1) // 去掉 #
 
+    if (path === '/market') return 'market'
     if (path === '/traders' || hash === 'traders') return 'traders'
     if (path === '/backtest' || hash === 'backtest') return 'backtest'
     if (path === '/strategy' || hash === 'strategy') return 'strategy'
@@ -171,7 +174,9 @@ function App() {
       const params = new URLSearchParams(window.location.search)
       const traderParam = params.get('trader')
 
-      if (path === '/traders' || hash === 'traders') {
+      if (path === '/market') {
+        setCurrentPage('market')
+      } else if (path === '/traders' || hash === 'traders') {
         setCurrentPage('traders')
       } else if (path === '/backtest' || hash === 'backtest') {
         setCurrentPage('backtest')
@@ -486,6 +491,8 @@ function App() {
     )
   }
 
+  if (route === '/market' && (!user || !token)) return <LoginPage />
+
   // Show landing page for root route
   if (route === '/' || route === '') {
     return <LandingPage />
@@ -580,12 +587,14 @@ function App() {
       {/* Main Content */}
       <main
         className={
-          currentPage === 'debate'
+          currentPage === 'market' ? 'pt-16' : currentPage === 'debate'
             ? 'h-[calc(100vh-64px)] mt-16'
             : 'max-w-[1920px] mx-auto px-6 py-6 pt-24'
         }
       >
-        {currentPage === 'competition' ? (
+        {currentPage === 'market' ? (
+          <MarketPulse />
+        ) : currentPage === 'competition' ? (
           <CompetitionPage />
         ) : currentPage === 'traders' ? (
           <AITradersPage
