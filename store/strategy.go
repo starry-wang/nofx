@@ -27,6 +27,7 @@ type Strategy struct {
 
 // StrategyConfig strategy configuration details (JSON structure)
 type StrategyConfig struct {
+	Extensions *StrategyExtensions `json:"extensions,omitempty"`
 	// coin source configuration
 	CoinSource CoinSourceConfig `json:"coin_source"`
 	// quantitative data configuration

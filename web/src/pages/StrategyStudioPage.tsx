@@ -35,6 +35,7 @@ import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
 import { RiskControlEditor } from '../components/strategy/RiskControlEditor'
 import { PromptSectionsEditor } from '../components/strategy/PromptSectionsEditor'
+import { ExtensionsEditor, extensionIssue } from '../components/strategy/ExtensionsEditor'
 
 const API_BASE = import.meta.env.VITE_API_BASE || ''
 
@@ -44,7 +45,13 @@ export function StrategyStudioPage() {
 
   const [strategies, setStrategies] = useState<Strategy[]>([])
   const [selectedStrategy, setSelectedStrategy] = useState<Strategy | null>(null)
-  const [editingConfig, setEditingConfig] = useState<StrategyConfig | null>(null)
+  const [editingConfig, editConfig] = useState<StrategyConfig | null>(null)
+  const [extensionArgs, setExtensionArgs] = useState('{}')
+  const setEditingConfig = useCallback((config: StrategyConfig | null) => {
+    editConfig(config)
+    setExtensionArgs(JSON.stringify(config?.extensions?.arguments || {}, null, 2))
+  }, [])
+  const extensionError = extensionIssue(editingConfig?.extensions, extensionArgs, language === 'zh')
   const [isLoading, setIsLoading] = useState(true)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -60,6 +67,7 @@ export function StrategyStudioPage() {
     indicators: false,
     riskControl: false,
     promptSections: false,
+    extensions: false,
     customPrompt: false,
   })
 
@@ -67,6 +75,7 @@ export function StrategyStudioPage() {
   const [activeRightTab, setActiveRightTab] = useState<'prompt' | 'test'>('prompt')
   const [promptPreview, setPromptPreview] = useState<{
     system_prompt: string
+    extension_prompt?: string
     user_prompt?: string
     prompt_variant: string
     config_summary: Record<string, unknown>
@@ -328,7 +337,7 @@ export function StrategyStudioPage() {
 
   // Save strategy
   const handleSaveStrategy = async () => {
-    if (!token || !selectedStrategy || !editingConfig) return
+    if (!token || !selectedStrategy || !editingConfig || extensionError) return
     setIsSaving(true)
     try {
       const response = await fetch(
@@ -346,7 +355,7 @@ export function StrategyStudioPage() {
           }),
         }
       )
-      if (!response.ok) throw new Error('Failed to save strategy')
+      if (!response.ok) throw new Error((await response.json()).error || 'Failed to save strategy')
       setHasChanges(false)
       await fetchStrategies()
     } catch (err) {
@@ -362,7 +371,7 @@ export function StrategyStudioPage() {
     value: StrategyConfig[K]
   ) => {
     if (!editingConfig) return
-    setEditingConfig({
+    editConfig({
       ...editingConfig,
       [section]: value,
     })
@@ -371,8 +380,10 @@ export function StrategyStudioPage() {
 
   // Fetch prompt preview
   const fetchPromptPreview = async () => {
-    if (!token || !editingConfig) return
+    if (!token || !editingConfig || extensionError) return
     setIsLoadingPrompt(true)
+    setPromptPreview(null)
+    setError(null)
     try {
       const response = await fetch(`${API_BASE}/api/strategies/preview-prompt`, {
         method: 'POST',
@@ -386,7 +397,7 @@ export function StrategyStudioPage() {
           prompt_variant: selectedVariant,
         }),
       })
-      if (!response.ok) throw new Error('Failed to fetch prompt preview')
+      if (!response.ok) throw new Error((await response.json()).error || 'Failed to fetch prompt preview')
       const data = await response.json()
       setPromptPreview(data)
     } catch (err) {
@@ -398,7 +409,7 @@ export function StrategyStudioPage() {
 
   // Run AI test with real AI model
   const runAiTest = async () => {
-    if (!token || !editingConfig || !selectedModelId) return
+    if (!token || !editingConfig || !selectedModelId || extensionError) return
     setIsRunningAiTest(true)
     setAiTestResult(null)
     try {
@@ -415,7 +426,7 @@ export function StrategyStudioPage() {
           run_real_ai: true,
         }),
       })
-      if (!response.ok) throw new Error('Failed to run AI test')
+      if (!response.ok) throw new Error((await response.json()).error || 'Failed to run AI test')
       const data = await response.json()
       setAiTestResult(data)
     } catch (err) {
@@ -519,6 +530,26 @@ export function StrategyStudioPage() {
           onChange={(riskControl) => updateConfig('risk_control', riskControl)}
           disabled={selectedStrategy?.is_default}
           language={language}
+        />
+      ),
+    },
+    {
+      key: 'extensions' as const,
+      icon: Terminal,
+      color: '#0ECB81',
+      title: `MCP + Skill · ${editingConfig?.extensions?.enabled ? (language === 'zh' ? '已启用' : 'Enabled') : (language === 'zh' ? '关闭' : 'Off')}`,
+      content: editingConfig && selectedStrategy && (
+        <ExtensionsEditor
+          key={selectedStrategy.id}
+          config={editingConfig.extensions}
+          raw={extensionArgs}
+          disabled={selectedStrategy.is_default}
+          onChange={(next, raw) => {
+            setExtensionArgs(raw)
+            updateConfig('extensions', next)
+            setPromptPreview(null)
+            setAiTestResult(null)
+          }}
         />
       ),
     },
@@ -712,7 +743,7 @@ export function StrategyStudioPage() {
                   {!selectedStrategy.is_default && (
                     <button
                       onClick={handleSaveStrategy}
-                      disabled={isSaving || !hasChanges}
+                      disabled={isSaving || !hasChanges || !!extensionError}
                       className="flex items-center gap-1 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors disabled:opacity-50"
                       style={{
                         background: hasChanges ? '#F0B90B' : '#2B3139',
@@ -727,6 +758,7 @@ export function StrategyStudioPage() {
               </div>
 
               {/* Config Sections */}
+              {extensionError && <p role="alert" className="mb-2 text-xs text-red-400">MCP + Skill · {extensionError}</p>}
               <div className="space-y-2">
                 {configSections.map(({ key, icon: Icon, color, title, content }) => (
                   <div
@@ -820,7 +852,7 @@ export function StrategyStudioPage() {
                   </select>
                   <button
                     onClick={fetchPromptPreview}
-                    disabled={isLoadingPrompt || !editingConfig}
+                    disabled={isLoadingPrompt || !editingConfig || !!extensionError}
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors disabled:opacity-50"
                     style={{ background: '#a855f7', color: '#fff' }}
                   >
@@ -864,6 +896,12 @@ export function StrategyStudioPage() {
                       >
                         {promptPreview.system_prompt}
                       </pre>
+                      {promptPreview.extension_prompt && (
+                        <div className="mt-3 text-xs">
+                          <strong className="text-[#0ECB81]">MCP + Skill · User Prompt</strong>
+                          <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words bg-[#0B0E11] mt-2 p-2">{promptPreview.extension_prompt}</pre>
+                        </div>
+                      )}
                     </div>
                   </>
                 ) : (
@@ -914,7 +952,7 @@ export function StrategyStudioPage() {
                     </select>
                     <button
                       onClick={runAiTest}
-                      disabled={isRunningAiTest || !editingConfig || !selectedModelId}
+                      disabled={isRunningAiTest || !editingConfig || !selectedModelId || !!extensionError}
                       className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-50"
                       style={{
                         background: 'linear-gradient(135deg, #22c55e 0%, #4ade80 100%)',

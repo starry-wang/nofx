@@ -106,6 +106,7 @@ type RecentOrder struct {
 
 // Context trading context (complete information passed to AI)
 type Context struct {
+	LiveExtensions bool `json:"-"`
 	CurrentTime     string                             `json:"current_time"`
 	RuntimeMinutes  int                                `json:"runtime_minutes"`
 	CallCount       int                                `json:"call_count"`
@@ -258,6 +259,11 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 3. Build User Prompt using strategy engine
 	userPrompt := engine.BuildUserPrompt(ctx)
+	if ctx.LiveExtensions {
+		extra, err := engine.LiveExtensionPrompt()
+		if err != nil {return nil, err}
+		userPrompt += extra
+	}
 
 	// 4. Call AI API
 	aiCallStart := time.Now()

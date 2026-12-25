@@ -117,6 +117,7 @@ func (s *Server) handleCreateStrategy(c *gin.Context) {
 	}
 
 	// Serialize configuration
+	if err := req.Config.Extensions.Validate(); err != nil { c.JSON(400,gin.H{"error":err.Error()});return }
 	configJSON, err := json.Marshal(req.Config)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to serialize configuration"})
@@ -185,6 +186,7 @@ func (s *Server) handleUpdateStrategy(c *gin.Context) {
 	}
 
 	// Serialize configuration
+	if err := req.Config.Extensions.Validate(); err != nil { c.JSON(400,gin.H{"error":err.Error()});return }
 	configJSON, err := json.Marshal(req.Config)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to serialize configuration"})
@@ -361,7 +363,10 @@ func (s *Server) handlePreviewPrompt(c *gin.Context) {
 		req.PromptVariant,
 	)
 
+	extra, err := engine.ExtensionPrompt(c.Request.Context())
+	if err!=nil {c.JSON(422,gin.H{"error":err.Error()});return}
 	c.JSON(http.StatusOK, gin.H{
+		"extension_prompt": extra,
 		"system_prompt":  systemPrompt,
 		"prompt_variant": req.PromptVariant,
 		"config_summary": gin.H{
@@ -487,6 +492,9 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 
 	// Build User Prompt (using real market data)
 	userPrompt := engine.BuildUserPrompt(testContext)
+	extra, extErr := engine.ExtensionPrompt(c.Request.Context())
+	if extErr!=nil {c.JSON(422,gin.H{"error":extErr.Error()});return}
+	userPrompt += extra
 
 	// If requesting real AI call
 	if req.RunRealAI && req.AIModelID != "" {
@@ -585,4 +593,3 @@ func (s *Server) runRealAITest(userID, modelID, systemPrompt, userPrompt string)
 
 	return response, nil
 }
-

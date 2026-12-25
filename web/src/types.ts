@@ -440,6 +440,13 @@ export interface PromptSectionsConfig {
 }
 
 export interface StrategyConfig {
+  extensions?: {
+    enabled: boolean;
+    endpoint: string;
+    tool: string;
+    arguments: Record<string, unknown>;
+    skill: string;
+  };
   coin_source: CoinSourceConfig;
   indicators: IndicatorConfig;
   custom_prompt?: string;
