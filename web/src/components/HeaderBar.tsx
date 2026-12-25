@@ -7,6 +7,7 @@ import { useSystemConfig } from '../hooks/useSystemConfig'
 import { OFFICIAL_LINKS } from '../constants/branding'
 
 type Page =
+  | 'paper'
   | 'market'
   | 'competition'
   | 'traders'
@@ -98,6 +99,10 @@ export default function HeaderBar({
           style={currentPage === 'market' ? {color: 'var(--brand-yellow)'} : undefined}
         >
           {language === 'zh' ? '市场' : 'Markets'}
+        </a>
+        <a href="/paper" aria-current={currentPage === 'paper' ? 'page' : undefined}
+          className="px-2 py-2 text-sm font-bold whitespace-nowrap hover:text-yellow-400 aria-[current=page]:text-yellow-400">
+          {language === 'zh' ? '模拟' : 'Paper'}
         </a>
         {/* Desktop Menu */}
         <div className="hidden md:flex items-center justify-between flex-1 ml-8">

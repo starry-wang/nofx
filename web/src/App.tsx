@@ -12,6 +12,8 @@ import { FAQPage } from './pages/FAQPage'
 import { StrategyStudioPage } from './pages/StrategyStudioPage'
 import { DebateArenaPage } from './pages/DebateArenaPage'
 import MarketPulse from './pages/MarketPulse'
+import PaperLab from './pages/PaperLab'
+import SpotTestnet from './components/SpotTestnet'
 import HeaderBar from './components/HeaderBar'
 import { LanguageProvider, useLanguage } from './contexts/LanguageContext'
 import { AuthProvider, useAuth } from './contexts/AuthContext'
@@ -35,6 +37,7 @@ import type {
 } from './types'
 
 type Page =
+  | 'paper'
   | 'market'
   | 'competition'
   | 'traders'
@@ -125,6 +128,7 @@ function App() {
     const path = window.location.pathname
     const hash = window.location.hash.slice(1) // 去掉 #
 
+    if (path === '/paper') return 'paper'
     if (path === '/market') return 'market'
     if (path === '/traders' || hash === 'traders') return 'traders'
     if (path === '/backtest' || hash === 'backtest') return 'backtest'
@@ -174,7 +178,9 @@ function App() {
       const params = new URLSearchParams(window.location.search)
       const traderParam = params.get('trader')
 
-      if (path === '/market') {
+      if (path === '/paper') {
+        setCurrentPage('paper')
+      } else if (path === '/market') {
         setCurrentPage('market')
       } else if (path === '/traders' || hash === 'traders') {
         setCurrentPage('traders')
@@ -491,7 +497,7 @@ function App() {
     )
   }
 
-  if (route === '/market' && (!user || !token)) return <LoginPage />
+  if ((route === '/market' || route === '/paper') && (!user || !token)) return <LoginPage />
 
   // Show landing page for root route
   if (route === '/' || route === '') {
@@ -592,7 +598,9 @@ function App() {
             : 'max-w-[1920px] mx-auto px-6 py-6 pt-24'
         }
       >
-        {currentPage === 'market' ? (
+        {currentPage === 'paper' ? (
+          <div key={user.id}><PaperLab /><SpotTestnet /></div>
+        ) : currentPage === 'market' ? (
           <MarketPulse />
         ) : currentPage === 'competition' ? (
           <CompetitionPage />

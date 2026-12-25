@@ -3,6 +3,7 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useLanguage } from '../../contexts/LanguageContext'
 import type { StrategyConfig } from '../../types'
 import { SkillFolder, fileIssue } from './SkillFolder'
+import { ExtensionLibrary } from './ExtensionLibrary'
 
 type Config = NonNullable<StrategyConfig['extensions']>
 type Tool = { name: string; description?: string; inputSchema?: unknown }
@@ -95,7 +96,7 @@ export function ExtensionsEditor({
   disabled: boolean
   onChange: (c: Config, raw: string) => void
 }) {
-  const { token } = useAuth()
+  const { token, user } = useAuth()
   const { language } = useLanguage()
   const t = (zh: string, en: string) => (language === 'zh' ? zh : en)
   const c = { ...empty, ...config }
@@ -183,6 +184,20 @@ export function ExtensionsEditor({
       className="min-w-0 space-y-3 text-xs text-[#EAECEF]"
       disabled={disabled || busy}
     >
+      {token && !disabled && (
+        <ExtensionLibrary
+          key={user?.id}
+          token={token}
+          config={c}
+          issue={extensionIssue({ ...c, enabled: true }, raw, language === 'zh')}
+          onLoad={(next) => {
+            setError('')
+            setTools([])
+            setResult(null)
+            onChange(next, JSON.stringify(next.arguments || {}, null, 2))
+          }}
+        />
+      )}
       <label className="flex items-center gap-2">
         <input
           type="checkbox"
