@@ -390,7 +390,8 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
           top: '50%',
           left: '50%',
           transform: 'translate(-50%, -50%)',
-          fontSize: '80px',
+          fontSize: 'clamp(16px, 3vw, 44px)',
+          whiteSpace: 'nowrap',
           fontWeight: 'bold',
           color: 'rgba(240, 185, 11, 0.03)',
           zIndex: 1,
@@ -398,7 +399,7 @@ export function ComparisonChart({ traders }: ComparisonChartProps) {
           fontFamily: 'monospace',
           letterSpacing: '0.1em',
         }}>
-          NOFX
+          Starry Quant Lab
         </div>
 
         <ResponsiveContainer width="100%" height={420}>

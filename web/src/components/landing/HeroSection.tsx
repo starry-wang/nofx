@@ -71,7 +71,7 @@ export default function HeroSection({ language }: HeroSectionProps) {
         >
           <Zap className="w-4 h-4" style={{ color: '#F0B90B' }} />
           <span className="text-sm font-medium" style={{ color: '#F0B90B' }}>
-            {isLoading ? (
+            NOFX · {isLoading ? (
               t('githubStarsInDays', language)
             ) : language === 'zh' ? (
               <>

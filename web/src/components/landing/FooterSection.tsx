@@ -44,9 +44,9 @@ export default function FooterSection({ language }: FooterSectionProps) {
           {/* Brand */}
           <div className="md:col-span-1">
             <div className="flex items-center gap-3 mb-4">
-              <img src="/icons/nofx.svg" alt="NOFX Logo" className="w-8 h-8" />
+              <img src="/icons/starry.svg" alt="Starry Quant Lab Logo" className="w-8 h-8" />
               <span className="text-xl font-bold" style={{ color: '#EAECEF' }}>
-                NOFX
+                Starry Quant Lab
               </span>
             </div>
             <p className="text-sm mb-6" style={{ color: '#5E6673' }}>
@@ -147,6 +147,7 @@ export default function FooterSection({ language }: FooterSectionProps) {
           style={{ color: '#5E6673', borderTop: '1px solid rgba(255, 255, 255, 0.06)' }}
         >
           <p className="mb-2">{t('footerTitle', language)}</p>
+            <p className="my-2 text-xs text-gray-400">Based on NOFX · AGPL-3.0 · {language === 'zh' ? '修改版' : 'Modified'} 2026-12-25 · <a href="https://github.com/starry-wang/nofx/tree/dev" target="_blank" rel="noopener noreferrer" className="underline">{language === 'zh' ? '修改版源码' : 'Source code'}</a></p>
           <p style={{ color: '#3C4249' }}>{t('footerWarning', language)}</p>
         </div>
       </div>

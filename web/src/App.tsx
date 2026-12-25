@@ -355,8 +355,8 @@ function App() {
       >
         <div className="text-center">
           <img
-            src="/icons/nofx.svg"
-            alt="NoFx Logo"
+            src="/icons/starry.svg"
+            alt="Starry Quant Lab Logo"
             className="w-16 h-16 mx-auto mb-4 animate-pulse"
           />
           <p style={{ color: '#EAECEF' }}>{t('loading', language)}</p>
@@ -657,6 +657,7 @@ function App() {
             style={{ color: '#5E6673' }}
           >
             <p>{t('footerTitle', language)}</p>
+            <p className="my-2 text-xs text-gray-400">Based on NOFX · AGPL-3.0 · {language === 'zh' ? '修改版' : 'Modified'} 2026-12-25 · <a href="https://github.com/starry-wang/nofx/tree/dev" target="_blank" rel="noopener noreferrer" className="underline">{language === 'zh' ? '修改版源码' : 'Source code'}</a></p>
             <p className="mt-1">{t('footerWarning', language)}</p>
             <div className="mt-4 flex items-center justify-center gap-3 flex-wrap">
               {/* GitHub */}

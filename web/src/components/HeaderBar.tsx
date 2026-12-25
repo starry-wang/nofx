@@ -82,12 +82,12 @@ export default function HeaderBar({
           }}
           className="flex items-center gap-2 hover:opacity-80 transition-opacity cursor-pointer"
         >
-          <img src="/icons/nofx.svg" alt="NOFX Logo" className="w-7 h-7" />
+          <img src="/icons/starry.svg" alt="Starry Quant Lab Logo" className="w-7 h-7" />
           <span
-            className="text-lg font-bold"
+            className="text-sm lg:text-base font-bold whitespace-nowrap"
             style={{ color: 'var(--brand-yellow)' }}
           >
-            NOFX
+            Starry Quant Lab
           </span>
         </div>
 
