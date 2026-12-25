@@ -379,6 +379,9 @@ function App() {
   if (route === '/register') {
     return <RegisterPage />
   }
+  if (route === '/reset-password') {
+    return <ResetPasswordPage />
+  }
   if (config?.research_only) {
     if (!user || !token) return <LoginPage />
     return <div className="min-h-screen bg-[#0B0E11] text-[#EAECEF]">
@@ -439,9 +442,6 @@ function App() {
         <FAQPage />
       </div>
     )
-  }
-  if (route === '/reset-password') {
-    return <ResetPasswordPage />
   }
   if (route === '/competition') {
     return (

@@ -20,6 +20,7 @@ func (s *Server) setupResearchRoutes() {
 	g.GET("/crypto/public-key", s.cryptoHandler.HandleGetPublicKey)
 	g.POST("/register", s.handleRegister)
 	g.POST("/login", s.handleLogin)
+	g.POST("/reset-password", resetLimit(), s.handleResetPassword)
 	g.POST("/verify-otp", s.handleVerifyOTP)
 	g.POST("/complete-registration", s.handleCompleteRegistration)
 	p := g.Group("/", s.authMiddleware())
