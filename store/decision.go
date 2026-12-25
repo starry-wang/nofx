@@ -12,6 +12,15 @@ type DecisionStore struct {
 	db *sql.DB
 }
 
+// ToolEvent holds only call metadata, never arguments or tool output.
+type ToolEvent struct {
+	Kind       string `json:"kind"`
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	DurationMS int64  `json:"duration_ms"`
+	Bytes      int    `json:"bytes"`
+}
+
 // DecisionRecord decision record
 type DecisionRecord struct {
 	ID                  int64              `json:"id"`
@@ -25,6 +34,7 @@ type DecisionRecord struct {
 	RawResponse         string             `json:"raw_response"` // Raw AI response for debugging
 	CandidateCoins      []string           `json:"candidate_coins"`
 	ExecutionLog        []string           `json:"execution_log"`
+	ToolTrace           []ToolEvent        `json:"tool_trace"`
 	Success             bool               `json:"success"`
 	ErrorMessage        string             `json:"error_message"`
 	AIRequestDurationMs int64              `json:"ai_request_duration_ms"`
@@ -120,6 +130,16 @@ func (s *DecisionStore) initTables() error {
 	// Migration: add decisions column if not exists
 	s.db.Exec(`ALTER TABLE decision_records ADD COLUMN decisions TEXT DEFAULT '[]'`)
 
+	var hasTrace bool
+	if err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM pragma_table_info('decision_records') WHERE name = 'tool_trace')`).Scan(&hasTrace); err != nil {
+		return fmt.Errorf("failed to check decision tool trace schema: %w", err)
+	}
+	if !hasTrace {
+		if _, err := s.db.Exec(`ALTER TABLE decision_records ADD COLUMN tool_trace TEXT NOT NULL DEFAULT '[]'`); err != nil {
+			return fmt.Errorf("failed to add decision tool trace: %w", err)
+		}
+	}
+
 	return nil
 }
 
@@ -135,19 +155,27 @@ func (s *DecisionStore) LogDecision(record *DecisionRecord) error {
 	candidateCoinsJSON, _ := json.Marshal(record.CandidateCoins)
 	executionLogJSON, _ := json.Marshal(record.ExecutionLog)
 	decisionsJSON, _ := json.Marshal(record.Decisions)
+	if record.ToolTrace == nil {
+		record.ToolTrace = []ToolEvent{}
+	}
+	toolTraceJSON, err := json.Marshal(record.ToolTrace)
+	if err != nil {
+		return fmt.Errorf("failed to serialize decision tool trace: %w", err)
+	}
 
 	// Insert decision record main table (only save AI decision related content)
 	result, err := s.db.Exec(`
 		INSERT INTO decision_records (
 			trader_id, cycle_number, timestamp, system_prompt, input_prompt,
 			cot_trace, decision_json, raw_response, candidate_coins, execution_log,
-			decisions, success, error_message, ai_request_duration_ms
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			decisions, success, error_message, ai_request_duration_ms, tool_trace
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`,
 		record.TraderID, record.CycleNumber, record.Timestamp.Format(time.RFC3339),
 		record.SystemPrompt, record.InputPrompt, record.CoTTrace, record.DecisionJSON,
 		record.RawResponse, string(candidateCoinsJSON), string(executionLogJSON),
 		string(decisionsJSON), record.Success, record.ErrorMessage, record.AIRequestDurationMs,
+		string(toolTraceJSON),
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert decision record: %w", err)
@@ -167,7 +195,7 @@ func (s *DecisionStore) GetLatestRecords(traderID string, n int) ([]*DecisionRec
 	rows, err := s.db.Query(`
 		SELECT id, trader_id, cycle_number, timestamp, system_prompt, input_prompt,
 			   cot_trace, decision_json, candidate_coins, execution_log,
-			   COALESCE(decisions, '[]'), success, error_message, ai_request_duration_ms
+			   COALESCE(decisions, '[]'), success, error_message, ai_request_duration_ms, tool_trace
 		FROM decision_records
 		WHERE trader_id = ?
 		ORDER BY timestamp DESC
@@ -205,7 +233,7 @@ func (s *DecisionStore) GetAllLatestRecords(n int) ([]*DecisionRecord, error) {
 	rows, err := s.db.Query(`
 		SELECT id, trader_id, cycle_number, timestamp, system_prompt, input_prompt,
 			   cot_trace, decision_json, candidate_coins, execution_log,
-			   COALESCE(decisions, '[]'), success, error_message, ai_request_duration_ms
+			   COALESCE(decisions, '[]'), success, error_message, ai_request_duration_ms, tool_trace
 		FROM decision_records
 		ORDER BY timestamp DESC
 		LIMIT ?
@@ -239,7 +267,7 @@ func (s *DecisionStore) GetRecordsByDate(traderID string, date time.Time) ([]*De
 	rows, err := s.db.Query(`
 		SELECT id, trader_id, cycle_number, timestamp, system_prompt, input_prompt,
 			   cot_trace, decision_json, candidate_coins, execution_log,
-			   COALESCE(decisions, '[]'), success, error_message, ai_request_duration_ms
+			   COALESCE(decisions, '[]'), success, error_message, ai_request_duration_ms, tool_trace
 		FROM decision_records
 		WHERE trader_id = ? AND DATE(timestamp) = ?
 		ORDER BY timestamp ASC
@@ -346,13 +374,14 @@ func (s *DecisionStore) GetLastCycleNumber(traderID string) (int, error) {
 func (s *DecisionStore) scanDecisionRecord(rows *sql.Rows) (*DecisionRecord, error) {
 	var record DecisionRecord
 	var timestampStr string
-	var candidateCoinsJSON, executionLogJSON, decisionsJSON string
+	var candidateCoinsJSON, executionLogJSON, decisionsJSON, toolTraceJSON string
 
 	err := rows.Scan(
 		&record.ID, &record.TraderID, &record.CycleNumber, &timestampStr,
 		&record.SystemPrompt, &record.InputPrompt, &record.CoTTrace,
 		&record.DecisionJSON, &candidateCoinsJSON, &executionLogJSON,
 		&decisionsJSON, &record.Success, &record.ErrorMessage, &record.AIRequestDurationMs,
+		&toolTraceJSON,
 	)
 	if err != nil {
 		return nil, err
@@ -362,6 +391,9 @@ func (s *DecisionStore) scanDecisionRecord(rows *sql.Rows) (*DecisionRecord, err
 	json.Unmarshal([]byte(candidateCoinsJSON), &record.CandidateCoins)
 	json.Unmarshal([]byte(executionLogJSON), &record.ExecutionLog)
 	json.Unmarshal([]byte(decisionsJSON), &record.Decisions)
+	if json.Unmarshal([]byte(toolTraceJSON), &record.ToolTrace) != nil || record.ToolTrace == nil {
+		record.ToolTrace = []ToolEvent{}
+	}
 
 	return &record, nil
 }

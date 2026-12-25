@@ -1,6 +1,7 @@
 package decision
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -106,6 +107,7 @@ type RecentOrder struct {
 
 // Context trading context (complete information passed to AI)
 type Context struct {
+	ToolTrace []store.ToolEvent `json:"-"`
 	LiveExtensions bool `json:"-"`
 	CurrentTime     string                             `json:"current_time"`
 	RuntimeMinutes  int                                `json:"runtime_minutes"`
@@ -259,15 +261,18 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 
 	// 3. Build User Prompt using strategy engine
 	userPrompt := engine.BuildUserPrompt(ctx)
+	traceCtx := context.Background()
 	if ctx.LiveExtensions {
-		extra, err := engine.LiveExtensionPrompt()
+		ctx.ToolTrace = []store.ToolEvent{}
+		traceCtx = WithToolTrace(traceCtx,&ctx.ToolTrace)
+		extra, err := engine.ExtensionPrompt(traceCtx)
 		if err != nil {return nil, err}
 		userPrompt += extra
 	}
 
 	// 4. Call AI API
 	aiCallStart := time.Now()
-	aiResponse, err := engine.Complete(nil, mcpClient,systemPrompt,userPrompt,ctx.LiveExtensions)
+	aiResponse, err := engine.Complete(traceCtx, mcpClient,systemPrompt,userPrompt,ctx.LiveExtensions)
 	aiCallDuration := time.Since(aiCallStart)
 	if err != nil {
 		return nil, fmt.Errorf("AI API call failed: %w", err)

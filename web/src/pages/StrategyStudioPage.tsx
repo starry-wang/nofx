@@ -29,7 +29,8 @@ import {
   Download,
   Upload,
 } from 'lucide-react'
-import type { Strategy, StrategyConfig, AIModel } from '../types'
+import type { Strategy, StrategyConfig, AIModel, ToolTraceEntry } from '../types'
+import { ToolTrace } from '../components/ToolTrace'
 import { confirmToast, notify } from '../lib/notify'
 import { CoinSourceEditor } from '../components/strategy/CoinSourceEditor'
 import { IndicatorEditor } from '../components/strategy/IndicatorEditor'
@@ -85,6 +86,7 @@ export function StrategyStudioPage() {
 
   // AI Test Run states
   const [aiTestResult, setAiTestResult] = useState<{
+    tool_trace?: ToolTraceEntry[]
     system_prompt?: string
     user_prompt?: string
     ai_response?: string
@@ -426,9 +428,11 @@ export function StrategyStudioPage() {
           run_real_ai: true,
         }),
       })
-      if (!response.ok) throw new Error((await response.json()).error || 'Failed to run AI test')
       const data = await response.json()
-      setAiTestResult(data)
+      setAiTestResult(response.ok ? data : {
+        error: data.error || 'Failed to run AI test',
+        tool_trace: data.tool_trace,
+      })
     } catch (err) {
       setAiTestResult({
         error: err instanceof Error ? err.message : 'Unknown error',
@@ -979,6 +983,7 @@ export function StrategyStudioPage() {
                 {/* Test Results */}
                 {aiTestResult ? (
                   <div className="space-y-3">
+                    <ToolTrace entries={aiTestResult.tool_trace} language={language} />
                     {aiTestResult.error ? (
                       <div className="p-3 rounded-lg" style={{ background: 'rgba(246, 70, 93, 0.1)', border: '1px solid rgba(246, 70, 93, 0.3)' }}>
                         <p className="text-sm" style={{ color: '#F6465D' }}>{aiTestResult.error}</p>

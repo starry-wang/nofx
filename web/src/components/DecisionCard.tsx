@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import type { DecisionRecord, DecisionAction } from '../types'
 import { t, type Language } from '../i18n/translations'
+import { ToolTrace } from './ToolTrace'
 
 interface DecisionCardProps {
   decision: DecisionRecord
@@ -265,6 +266,7 @@ export function DecisionCard({ decision, language }: DecisionCardProps) {
 
       {/* Collapsible Sections */}
       <div className="space-y-2">
+        <ToolTrace entries={decision.tool_trace} language={language} />
         {/* Input Prompt */}
         {decision.input_prompt && (
           <div>

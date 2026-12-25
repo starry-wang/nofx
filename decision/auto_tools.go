@@ -134,9 +134,23 @@ func (e *StrategyEngine) Complete(ctx context.Context, client mcp.AIClient, syst
 		if len(args) > 16384 || json.Unmarshal(args, &params) != nil || params == nil {
 			return "", errors.New("工具参数不是有效 JSON 对象或过大")
 		}
-		for _, h := range handlers {
+		for index, h := range handlers {
 			if h.spec.Name == key {
+				start := time.Now()
 				data, err := h.run(ctx, args)
+				kind, name := "mcp", key
+				if key == "skill_read" {
+					kind = "skill"
+					if err == nil {
+						name, _ = params["path"].(string)
+					}
+				} else {
+					if x.Skill != "" {
+						index--
+					}
+					name = x.AllowedTools[index]
+				}
+				traceCall(ctx, kind, name, start, len(data), err != nil || len(data) > 65536 || strings.TrimSpace(data) == "")
 				if err != nil || len(data) > 65536 || strings.TrimSpace(data) == "" {
 					return "", fmt.Errorf("工具 %s 调用失败、为空或超过 64 KiB", key)
 				}

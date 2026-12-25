@@ -492,8 +492,10 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 
 	// Build User Prompt (using real market data)
 	userPrompt := engine.BuildUserPrompt(testContext)
+	trace:=[]store.ToolEvent{}
+	c.Request=c.Request.WithContext(decision.WithToolTrace(c.Request.Context(),&trace))
 	extra, extErr := engine.ExtensionPrompt(c.Request.Context())
-	if extErr!=nil {c.JSON(422,gin.H{"error":extErr.Error()});return}
+	if extErr!=nil {c.JSON(422,gin.H{"error":extErr.Error(),"tool_trace":trace});return}
 	userPrompt += extra
 
 	// If requesting real AI call
@@ -501,6 +503,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		aiResponse, aiErr := s.runRealAITest(c,engine,userID, req.AIModelID, systemPrompt, userPrompt)
 		if aiErr != nil {
 			c.JSON(http.StatusOK, gin.H{
+				"tool_trace":trace,
 				"system_prompt":   systemPrompt,
 				"user_prompt":     userPrompt,
 				"candidate_count": len(candidates),
@@ -520,6 +523,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 			"candidates":      candidates,
 			"prompt_variant":  req.PromptVariant,
 			"ai_response":     aiResponse,
+			"tool_trace":trace,
 			"note":            "✅ Real AI test run successful",
 		})
 		return
@@ -534,6 +538,7 @@ func (s *Server) handleStrategyTestRun(c *gin.Context) {
 		"prompt_variant":  req.PromptVariant,
 		"ai_response":     "Please select an AI model and click 'Run Test' to perform real AI analysis.",
 		"note":            "AI model not selected or real AI call not enabled",
+		"tool_trace":trace,
 	})
 }
 

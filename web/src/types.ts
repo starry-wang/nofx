@@ -64,7 +64,16 @@ export interface AccountSnapshot {
   margin_used_pct: number
 }
 
+export interface ToolTraceEntry {
+  kind: string
+  name: string
+  status: string
+  duration_ms: number
+  bytes: number
+}
+
 export interface DecisionRecord {
+  tool_trace?: ToolTraceEntry[]
   timestamp: string
   cycle_number: number
   input_prompt: string
