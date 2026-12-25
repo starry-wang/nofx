@@ -1,0 +1,61 @@
+name: starry
+x-build: &build
+  context: ../..
+  dockerfile: deploy/starry/Dockerfile
+services:
+  api:
+    build:
+      <<: *build
+      target: api
+    user: "${STARRY_UID:?run bootstrap first}:${STARRY_GID:?run bootstrap first}"
+    volumes:
+      - ./state/app:/app
+    environment:
+      API_SERVER_PORT: "8080"
+      REGISTRATION_ENABLED: "${REGISTRATION_ENABLED:-false}"
+      MAX_USERS: "${MAX_USERS:-1}"
+      EXPERIENCE_IMPROVEMENT: "false"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/api/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+  pulse:
+    build:
+      <<: *build
+      target: pulse
+    restart: unless-stopped
+  web:
+    build:
+      <<: *build
+      target: web
+    ports: ["127.0.0.1:${WEB_PORT:-8980}:8080"]
+    depends_on:
+      api: {condition: service_healthy}
+      pulse: {condition: service_started}
+    restart: unless-stopped
+  reports:
+    profiles: [analytics]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: starry
+      POSTGRES_PASSWORD_FILE: /run/secrets/admin
+    secrets: [admin, reader]
+    networks: [reporting]
+    volumes:
+      - reports:/var/lib/postgresql/data
+      - ./reports.sh:/docker-entrypoint-initdb.d/01-reports.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d starry"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    restart: unless-stopped
+networks:
+  reporting: {internal: true}
+volumes:
+  reports:
+secrets:
+  admin: {file: ./state/pg/admin}
+  reader: {file: ./state/pg/reader}

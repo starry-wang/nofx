@@ -1,0 +1,14 @@
+**/.git
+**/.env*
+**/node_modules
+**/dist
+**/data
+**/state
+**/*.db*
+**/*.sqlite*
+**/*.pem
+**/*.key
+**/*.log
+**/__pycache__
+**/.npmrc
+**/coverage
