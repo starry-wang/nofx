@@ -1,4 +1,4 @@
-package mcp
+package mcp_test
 
 import (
 	"context"
@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"nofx/mcp"
+	"nofx/mcp/provider"
 	"strings"
 	"testing"
 )
@@ -29,7 +31,7 @@ func TestCallWithTools(t *testing.T) {
 				var input struct {
 					Messages []map[string]any `json:"messages"`
 					Tools    []struct {
-						Function Function `json:"function"`
+						Function mcp.Function `json:"function"`
 					} `json:"tools"`
 					Choice string `json:"tool_choice"`
 				}
@@ -68,8 +70,8 @@ func TestCallWithTools(t *testing.T) {
 				json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"finish_reason": "tool_calls", "message": map[string]any{"role": "assistant", "content": nil, "reasoning_content": "fixture", "tool_calls": batch}}}})
 			}))
 			defer srv.Close()
-			client := NewDeepSeekClientWithOptions(WithBaseURL(srv.URL), WithAPIKey("test-only")).(*DeepSeekClient)
-			got, err := client.CallWithTools(context.Background(), "system", "user", []Function{{Name: "quote", Parameters: json.RawMessage(`{"type":"object"}`)}}, func(ctx context.Context, name string, args json.RawMessage) (string, error) {
+			client := provider.NewDeepSeekClientWithOptions(mcp.WithHTTPClient(srv.Client()), mcp.WithBaseURL(srv.URL), mcp.WithAPIKey("test-only")).(*provider.DeepSeekClient)
+			got, err := client.CallWithTools(context.Background(), "system", "user", []mcp.Function{{Name: "quote", Parameters: json.RawMessage(`{"type":"object"}`)}}, func(ctx context.Context, name string, args json.RawMessage) (string, error) {
 				calls++
 				if name != "quote" || string(args) != `{"id":1}` {
 					t.Error("incorrect call")

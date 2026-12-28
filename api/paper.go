@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"net/http"
-	"nofx/decision"
+	decision "nofx/kernel"
 	"nofx/paper"
 	"nofx/store"
 
@@ -57,7 +57,9 @@ func (s *Server) registerPaper(g *gin.RouterGroup) {
 	g.POST("/paper/:id/step", p.handle)
 	g.POST("/paper/:id/follow", p.follow)
 	g.POST("/paper/:id/stop", p.follow)
-	go p.loop()
+	if s.store != nil && s.store.DB() != nil {
+		go p.loop()
+	}
 }
 func failPaper(c *gin.Context, status int, message string) { c.JSON(status, gin.H{"error": message}) }
 

@@ -22,8 +22,8 @@ func TestResearchOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer st.Close()
-	s := NewServer(nil, st, nil, nil, 8080)
-	if !s.researchOnly || s.traderManager != nil || s.debateHandler != nil {
+	s := NewServer(nil, st, nil, 8080)
+	if !s.researchOnly || s.traderManager != nil {
 		t.Fatal("live dependencies present")
 	}
 	for _, tc := range []struct {

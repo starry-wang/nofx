@@ -1,7 +1,9 @@
 export interface SystemConfig {
-  beta_mode: boolean
+  initialized: boolean
   research_only?: boolean
-  registration_enabled?: boolean
+  /** True while no owner account exists: registration needs the setup token. */
+  setup_token_required?: boolean
+  beta_mode?: boolean
 }
 
 let configPromise: Promise<SystemConfig> | null = null
@@ -20,8 +22,12 @@ export function getSystemConfig(): Promise<SystemConfig> {
       cachedConfig = data
       return data
     })
-    .finally(() => {
-      // Keep cachedConfig for reuse; allow re-fetch via explicit invalidation if added later
-    })
   return configPromise
+}
+
+/** Call after first-time setup completes so next check reflects initialized=true */
+export function invalidateSystemConfig() {
+  cachedConfig = null
+  configPromise = null
+  window.dispatchEvent(new Event('system-config-invalidated'))
 }

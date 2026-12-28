@@ -1,75 +1,44 @@
-import { t, type Language } from '../../i18n/translations'
 import type { FAQCategory } from '../../data/faqData'
 
 interface FAQSidebarProps {
   categories: FAQCategory[]
   activeItemId: string | null
-  language: Language
   onItemClick: (categoryId: string, itemId: string) => void
 }
 
 export function FAQSidebar({
   categories,
   activeItemId,
-  language,
   onItemClick,
 }: FAQSidebarProps) {
   return (
     <nav
-      className="sticky top-24 h-[calc(100vh-120px)] overflow-y-auto pr-4"
-      style={{
-        scrollbarWidth: 'thin',
-        scrollbarColor: '#2B3139 #1E2329',
-      }}
+      className="sticky top-24 h-[calc(100vh-120px)] overflow-y-auto pr-2"
+      style={{ scrollbarWidth: 'thin', scrollbarColor: '#edf1f7 transparent' }}
     >
-      <div className="space-y-6">
+      <div className="space-y-5">
         {categories.map((category) => (
           <div key={category.id}>
-            {/* Category Title */}
-            <div className="flex items-center gap-2 mb-3 px-3">
-              <category.icon className="w-5 h-5" style={{ color: '#F0B90B' }} />
-              <h3
-                className="text-sm font-bold uppercase tracking-wide"
-                style={{ color: '#F0B90B' }}
-              >
-                {t(category.titleKey, language)}
+            <div className="mb-2 flex items-center gap-2 px-2">
+              <category.icon className="h-3.5 w-3.5 text-nofx-gold" />
+              <h3 className="font-sans text-[11px] font-bold tracking-normal text-nofx-gold">
+                {category.title}
               </h3>
             </div>
-
-            {/* Category Items */}
-            <ul className="space-y-1">
+            <ul className="space-y-0.5 border-l border-[rgba(25,36,52,0.12)]">
               {category.items.map((item) => {
                 const isActive = activeItemId === item.id
                 return (
                   <li key={item.id}>
                     <button
                       onClick={() => onItemClick(category.id, item.id)}
-                      className="w-full text-left px-3 py-2 rounded-lg text-sm transition-all"
-                      style={{
-                        background: isActive
-                          ? 'rgba(240, 185, 11, 0.1)'
-                          : 'transparent',
-                        color: isActive ? '#F0B90B' : '#848E9C',
-                        borderLeft: isActive
-                          ? '3px solid #F0B90B'
-                          : '3px solid transparent',
-                        paddingLeft: isActive ? '9px' : '12px',
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isActive) {
-                          e.currentTarget.style.background =
-                            'rgba(240, 185, 11, 0.05)'
-                          e.currentTarget.style.color = '#EAECEF'
-                        }
-                      }}
-                      onMouseLeave={(e) => {
-                        if (!isActive) {
-                          e.currentTarget.style.background = 'transparent'
-                          e.currentTarget.style.color = '#848E9C'
-                        }
-                      }}
+                      className={`-ml-px w-full border-l-2 py-1.5 pl-3 pr-2 text-left text-[13px] leading-5 transition-colors ${
+                        isActive
+                          ? 'border-nofx-gold bg-nofx-gold/5 font-medium text-nofx-text'
+                          : 'border-transparent text-nofx-text-muted hover:border-nofx-gold/40 hover:text-nofx-text'
+                      }`}
                     >
-                      {t(item.questionKey, language)}
+                      {item.question}
                     </button>
                   </li>
                 )
