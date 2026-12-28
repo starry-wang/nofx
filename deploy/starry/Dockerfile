@@ -1,13 +1,13 @@
-FROM golang:1.25-bookworm AS go-build
+FROM golang:1.26.10-bookworm AS go-build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -mod=readonly -trimpath -o /starry .
+RUN CGO_ENABLED=1 go build -mod=readonly -trimpath -o /starry .
 
-FROM alpine:3.22 AS api
+FROM debian:bookworm-slim AS api
 ENV STARRY_RESEARCH_ONLY=1
-RUN apk add --no-cache ca-certificates tzdata
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates tzdata wget
 COPY --from=go-build /starry /usr/local/bin/starry
 WORKDIR /app
 ENTRYPOINT ["/usr/local/bin/starry"]
@@ -17,7 +17,7 @@ WORKDIR /src
 COPY web/package*.json ./
 RUN npm ci --ignore-scripts --legacy-peer-deps --no-audit --no-fund
 COPY web/ ./
-RUN ./node_modules/.bin/vite build
+RUN npm run build
 
 FROM caddy:2-alpine AS web
 COPY --from=ui-build /src/dist /srv

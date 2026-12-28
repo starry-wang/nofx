@@ -4,27 +4,32 @@ import (
 	"net/http"
 	"nofx/api"
 	"nofx/auth"
-	"nofx/backtest"
 	"nofx/config"
 	"nofx/crypto"
-	"nofx/experience"
 	"nofx/logger"
 	"nofx/manager"
-	"nofx/market"
-	"nofx/mcp"
+	_ "nofx/mcp/payment"
+	_ "nofx/mcp/provider"
 	"nofx/store"
-	"nofx/trader"
+	"nofx/telemetry"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"syscall"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/joho/godotenv"
 )
 
 func main() {
+	// Local admin subcommands (account recovery) run directly against the
+	// database and never start the HTTP server. Recovery therefore requires
+	// shell/file access to the host instead of a network request, which keeps
+	// it safe even when NOFX is exposed to the public internet. See cli.go.
+	if runCLISubcommand(os.Args[1:]) {
+		return
+	}
+
 	// Load .env environment variables
 	_ = godotenv.Load()
 
@@ -32,71 +37,60 @@ func main() {
 	logger.Init(nil)
 
 	logger.Info("╔════════════════════════════════════════════════════════════╗")
-	logger.Info("║    🤖 AI Multi-Model Trading System - DeepSeek & Qwen      ║")
+	logger.Info("║           🚀 NOFX - AI-Powered Trading System              ║")
 	logger.Info("╚════════════════════════════════════════════════════════════╝")
 
-	// Initialize global configuration (loaded from .env)
-	config.Init()
+	// Initialize global configuration (loaded from .env).
+	// MustInit refuses to start under an insecure config (e.g. missing or default JWT_SECRET).
+	config.MustInit()
 	cfg := config.Get()
 	logger.Info("✅ Configuration loaded")
 
-	// Initialize database
-	// Default path is data/data.db to work with Docker volume mount (/app/data)
-	dbPath := "data/data.db"
-	if len(os.Args) > 1 {
-		dbPath = os.Args[1]
-	}
-	// Ensure data directory exists
-	if dir := filepath.Dir(dbPath); dir != "." {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			logger.Errorf("Failed to create data directory: %v", err)
-		}
-	}
-
-	logger.Infof("📋 Initializing database: %s", dbPath)
-	st, err := store.New(dbPath)
-	if err != nil {
-		logger.Fatalf("❌ Failed to initialize database: %v", err)
-	}
-	defer st.Close()
-	backtest.UseDatabase(st.DB())
-
-	// Initialize installation ID for experience improvement (anonymous statistics)
-	initInstallationID(st)
-
-	// Initialize encryption service
+	// Initialize encryption service BEFORE database (so EncryptedString can decrypt on read)
 	logger.Info("🔐 Initializing encryption service...")
 	cryptoService, err := crypto.NewCryptoService()
 	if err != nil {
 		logger.Fatalf("❌ Failed to initialize encryption service: %v", err)
 	}
-	encryptFunc := func(plaintext string) string {
-		if plaintext == "" {
-			return plaintext
-		}
-		encrypted, err := cryptoService.EncryptForStorage(plaintext)
-		if err != nil {
-			logger.Warnf("⚠️ Encryption failed: %v", err)
-			return plaintext
-		}
-		return encrypted
-	}
-	decryptFunc := func(encrypted string) string {
-		if encrypted == "" {
-			return encrypted
-		}
-		if !cryptoService.IsEncryptedStorageValue(encrypted) {
-			return encrypted
-		}
-		decrypted, err := cryptoService.DecryptFromStorage(encrypted)
-		if err != nil {
-			logger.Warnf("⚠️ Decryption failed: %v", err)
-			return encrypted
-		}
-		return decrypted
-	}
-	st.SetCryptoFuncs(encryptFunc, decryptFunc)
+	crypto.SetGlobalCryptoService(cryptoService)
 	logger.Info("✅ Encryption service initialized successfully")
+
+	// Initialize database from configuration
+	// For backward compatibility: command line arg overrides config (SQLite only)
+	if len(os.Args) > 1 {
+		cfg.DBPath = os.Args[1]
+	}
+	// Ensure data directory exists (for SQLite)
+	if cfg.DBType == "sqlite" {
+		if dir := filepath.Dir(cfg.DBPath); dir != "." {
+			if err := os.MkdirAll(dir, 0755); err != nil {
+				logger.Errorf("Failed to create data directory: %v", err)
+			}
+		}
+	}
+
+	logger.Infof("📋 Initializing database (%s)...", cfg.DBType)
+	dbType := store.DBTypeSQLite
+	if cfg.DBType == "postgres" {
+		dbType = store.DBTypePostgres
+	}
+	st, err := store.NewWithConfig(store.DBConfig{
+		Type:     dbType,
+		Path:     cfg.DBPath,
+		Host:     cfg.DBHost,
+		Port:     cfg.DBPort,
+		User:     cfg.DBUser,
+		Password: cfg.DBPassword,
+		DBName:   cfg.DBName,
+		SSLMode:  cfg.DBSSLMode,
+	})
+	if err != nil {
+		logger.Fatalf("❌ Failed to initialize database: %v", err)
+	}
+	defer st.Close()
+
+	// Initialize installation ID for experience improvement (anonymous statistics)
+	initInstallationID(st)
 
 	// Set JWT secret
 	auth.SetJWTSecret(cfg.JWTSecret)
@@ -105,29 +99,20 @@ func main() {
 	// Never construct exchange clients, restore traders or run position sync in research mode.
 	if api.ResearchOnly() {
 		logger.Info("Research only: live traders, exchange access and position sync disabled")
-		serve(api.NewServer(nil, st, cryptoService, nil, cfg.APIServerPort))
+		serve(api.NewServer(nil, st, cryptoService, cfg.APIServerPort))
 		return
 	}
 
-	// Start WebSocket market monitor FIRST (before loading traders that may need market data)
-	// This ensures WSMonitorCli is initialized before any trader tries to access it
-	go market.NewWSMonitor(150).Start(nil)
-	logger.Info("📊 WebSocket market monitor started")
-	// Give WebSocket monitor time to initialize
-	time.Sleep(500 * time.Millisecond)
+	// WebSocket market monitor is NO LONGER USED
+	// All K-line data now comes from CoinAnk API instead of Binance WebSocket cache
+	// Commented out to reduce unnecessary connections:
+	// go market.NewWSMonitor(150).Start(nil)
+	// logger.Info("📊 WebSocket market monitor started")
+	// time.Sleep(500 * time.Millisecond)
+	logger.Info("📊 Using CoinAnk API for all market data (WebSocket cache disabled)")
 
-	// Create TraderManager and BacktestManager
+	// Create TraderManager
 	traderManager := manager.NewTraderManager()
-	mcpClient := newSharedMCPClient()
-	backtestManager := backtest.NewManager(mcpClient)
-	if err := backtestManager.RestoreRuns(); err != nil {
-		logger.Warnf("⚠️ Failed to restore backtest history: %v", err)
-	}
-
-	// Start position sync manager (detects manual closures, TP/SL triggers)
-	positionSyncManager := trader.NewPositionSyncManager(st, 0) // 0 = use default 10s interval
-	positionSyncManager.Start()
-	defer positionSyncManager.Stop()
 
 	// Load all traders from database to memory (may auto-start traders with IsRunning=true)
 	if err := traderManager.LoadTradersFromStore(st); err != nil {
@@ -149,12 +134,16 @@ func main() {
 			if t.IsRunning {
 				status = "✅ Running"
 			}
+			idShort := t.ID
+			if len(idShort) > 8 {
+				idShort = idShort[:8]
+			}
 			logger.Infof("  • %s [%s] %s - AI Model: %s, Exchange: %s",
-				t.Name, t.ID[:8], status, t.AIModelID, t.ExchangeID)
+				t.Name, idShort, status, t.AIModelID, t.ExchangeID)
 		}
 	}
 
-	serve(api.NewServer(traderManager, st, cryptoService, backtestManager, cfg.APIServerPort))
+	serve(api.NewServer(traderManager, st, cryptoService, cfg.APIServerPort))
 	traderManager.StopAll()
 	logger.Info("✅ System shut down safely")
 }
@@ -181,16 +170,6 @@ func serve(server *api.Server) {
 	}
 }
 
-// newSharedMCPClient creates a shared MCP AI client (for backtesting)
-func newSharedMCPClient() mcp.AIClient {
-	apiKey := os.Getenv("DEEPSEEK_API_KEY")
-	if apiKey == "" {
-		logger.Warn("⚠️ DEEPSEEK_API_KEY not set, AI features will be unavailable")
-		return nil
-	}
-	return mcp.NewDeepSeekClient()
-}
-
 // initInstallationID initializes the anonymous installation ID for experience improvement
 // This ID is persisted in database and used for anonymous usage statistics
 func initInstallationID(st *store.Store) {
@@ -212,5 +191,5 @@ func initInstallationID(st *store.Store) {
 	}
 
 	// Set installation ID in experience module
-	experience.SetInstallationID(installationID)
+	telemetry.SetInstallationID(installationID)
 }

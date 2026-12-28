@@ -41,10 +41,7 @@ func (c *Client) CallWithTools(ctx context.Context, system, user string, tools [
 	default:
 		return "", errors.New("native function calling requires an OpenAI-compatible Chat Completions provider")
 	}
-	if _, claude := c.hooks.(*ClaudeClient); claude {
-		return "", errors.New("native function calling does not support Claude Messages")
-	}
-	if c.APIKey == "" || c.httpClient == nil {
+	if c.APIKey == "" || c.HTTPClient == nil || c.Hooks == nil {
 		return "", errors.New("model API not configured")
 	}
 	if len(tools) == 0 || call == nil {
@@ -60,7 +57,7 @@ func (c *Client) CallWithTools(ctx context.Context, system, user string, tools [
 		allowed[f.Name] = true
 		defs = append(defs, map[string]any{"type": "function", "function": f})
 	}
-	body := c.hooks.buildMCPRequestBody(system, user)
+	body := c.Hooks.BuildMCPRequestBody(system, user)
 	seed, ok := body["messages"].([]map[string]string)
 	if !ok {
 		return "", errors.New("unsupported model message format")
@@ -121,15 +118,15 @@ func (c *Client) CallWithTools(ctx context.Context, system, user string, tools [
 }
 
 func (c *Client) toolCompletion(ctx context.Context, body map[string]any) (json.RawMessage, error) {
-	payload, err := c.hooks.marshalRequestBody(body)
+	payload, err := c.Hooks.MarshalRequestBody(body)
 	if err != nil {
 		return nil, errors.New("invalid model payload")
 	}
-	req, err := c.hooks.buildRequest(c.hooks.buildUrl(), payload)
+	req, err := c.Hooks.BuildRequest(c.Hooks.BuildUrl(), payload)
 	if err != nil {
 		return nil, errors.New("invalid model request")
 	}
-	client := *c.httpClient
+	client := *c.HTTPClient
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, err := client.Do(req.WithContext(ctx))
 	if err != nil {

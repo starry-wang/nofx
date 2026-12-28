@@ -9,7 +9,7 @@ extracts coverage statistics, and generates formatted reports.
 import sys
 import re
 import os
-from typing import Dict, List, Tuple
+from typing import Dict, Tuple
 
 
 def parse_coverage_file(coverage_file: str) -> Tuple[float, Dict[str, float]]:
@@ -40,51 +40,54 @@ def parse_coverage_file(coverage_file: str) -> Tuple[float, Dict[str, float]]:
         print(f"Error running go tool cover: {e}", file=sys.stderr)
         sys.exit(1)
 
-    lines = result.stdout.strip().split('\n')
-    package_coverage = {}
-    total_coverage = 0.0
+    match = re.search(r'^total:.*?(\d+\.\d+)%', result.stdout, re.MULTILINE)
+    total_coverage = float(match.group(1)) if match else 0.0
 
-    for line in lines:
-        # Skip empty lines
-        if not line.strip():
-            continue
+    return total_coverage, parse_package_coverage(coverage_file)
 
-        # Check for total coverage line
-        if line.startswith('total:'):
-            # Extract percentage from "total: (statements) XX.X%"
-            match = re.search(r'(\d+\.\d+)%', line)
-            if match:
-                total_coverage = float(match.group(1))
-            continue
 
-        # Parse package/file coverage
-        # Format: "package/file.go:function statements coverage%"
-        parts = line.split()
-        if len(parts) >= 3:
-            file_path = parts[0]
-            coverage_str = parts[-1]
+def parse_package_coverage(coverage_file: str) -> Dict[str, float]:
+    """
+    Compute statement-weighted coverage per package from a Go cover profile.
 
-            # Extract package name from file path
-            package = file_path.split(':')[0]
-            package_name = '/'.join(package.split('/')[:-1]) if '/' in package else package
+    Each profile row is "file.go:startLine.col,endLine.col numStatements hits".
+    The same block can appear more than once (e.g. with -coverpkg, where every
+    test binary reports every package), so rows are merged per block first,
+    the same way `go tool cover` does, instead of being counted twice.
 
-            # Extract coverage percentage
-            match = re.search(r'(\d+\.\d+)%', coverage_str)
-            if match:
-                coverage_pct = float(match.group(1))
+    Args:
+        coverage_file: Path to coverage.out file
 
-                # Aggregate by package
-                if package_name not in package_coverage:
-                    package_coverage[package_name] = []
-                package_coverage[package_name].append(coverage_pct)
+    Returns:
+        Dict of package path -> coverage percentage
+    """
+    blocks: Dict[Tuple[str, str], Tuple[int, bool]] = {}
+    with open(coverage_file) as profile:
+        for line_number, line in enumerate(profile, 1):
+            line = line.strip()
+            if not line or line.startswith('mode:'):
+                continue
+            try:
+                location, statements, hits = line.rsplit(None, 2)
+                path, span = location.rsplit(':', 1)
+                count, hit = int(statements), int(hits) > 0
+            except ValueError:
+                print(f"Warning: skipping malformed profile line {line_number}: {line}",
+                      file=sys.stderr)
+                continue
+            previous_hit = blocks.get((path, span), (count, False))[1]
+            blocks[(path, span)] = (count, hit or previous_hit)
 
-    # Calculate average coverage per package
-    package_avg = {
-        pkg: sum(coverages) / len(coverages)
-        for pkg, coverages in package_coverage.items()
+    totals: Dict[str, Tuple[int, int]] = {}
+    for (path, _), (count, hit) in blocks.items():
+        package = path.rpartition('/')[0] or path
+        covered, total = totals.get(package, (0, 0))
+        totals[package] = (covered + count if hit else covered, total + count)
+
+    return {
+        package: 100 * covered / total if total else 0.0
+        for package, (covered, total) in totals.items()
     }
-
-    return total_coverage, package_avg
 
 
 def get_coverage_status(coverage: float) -> Tuple[str, str, str]:

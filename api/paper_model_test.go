@@ -5,6 +5,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"net/http"
 	"net/http/httptest"
+	"nofx/mcp"
 	"nofx/paper"
 	"nofx/store"
 	"testing"
@@ -20,7 +21,10 @@ func TestPaperModel(t *testing.T) {
 		fmt.Fprint(w, `{"choices":[{"message":{"role":"assistant","content":"{\"target\":0.4,\"reason\":\"demo\"}"}}]}`)
 	}))
 	defer m.Close()
-	_, e = st.DB().Exec(`INSERT INTO ai_models(id,user_id,name,provider,enabled,api_key,custom_api_url,custom_model_name) VALUES('mock','alice','demo','openai',1,'fixture',?,'demo')`, m.URL)
+	mcp.RegisterProvider("paper-fixture", func(...mcp.ClientOption) mcp.AIClient {
+		return mcp.NewClient(mcp.WithHTTPClient(m.Client()))
+	})
+	_, e = st.DB().Exec(`INSERT INTO ai_models(id,user_id,name,provider,enabled,api_key,custom_api_url,custom_model_name) VALUES('mock','alice','demo','paper-fixture',1,'fixture',?,'demo')`, m.URL)
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -1,20 +1,21 @@
 package store
 
 import (
-	"database/sql"
+	"encoding/json"
 	"reflect"
 	"testing"
 	"time"
 )
 
 func TestDecisionToolTraceMigration(t *testing.T) {
-	db, err := sql.Open("sqlite", ":memory:")
+	st, err := New(t.TempDir() + "/trace.db")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer st.Close()
+	db := st.DB()
 	db.SetMaxOpenConns(1)
-	s := &DecisionStore{db: db}
+	s := st.Decision()
 	if err := s.initTables(); err != nil {
 		t.Fatal(err)
 	}
@@ -53,4 +54,19 @@ func TestDecisionToolTraceMigration(t *testing.T) {
 	check(s.GetLatestRecords("sample", 3))
 	check(s.GetAllLatestRecords(3))
 	check(s.GetRecordsByDate("sample", now))
+}
+
+func TestStrategyExtensionRoundTrip(t *testing.T) {
+	var c StrategyConfig
+	if err := json.Unmarshal([]byte(`{"custom_prompt":"prompt","extensions":{"enabled":true}}`), &c); err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var loaded StrategyConfig
+	if err = json.Unmarshal(b, &loaded); err != nil || loaded.Extensions == nil || !loaded.Extensions.Enabled || loaded.CustomPrompt != "prompt" {
+		t.Fatalf("extensions not preserved: %v", err)
+	}
 }
