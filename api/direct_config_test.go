@@ -99,6 +99,9 @@ func TestDirectModelConfiguration(t *testing.T) {
 		t.Helper()
 		send(uid, "PUT", "/models", UpdateModelConfigRequest{Models: map[string]ModelConfigUpdate{id: {Name: "owner", Enabled: true, APIKey: key, CustomAPIURL: url, CustomModelName: "test-model"}}}, status)
 	}
+	t.Setenv("STARRY_MODEL_BASE", "https://gateway.example.org/custom/v1")
+	t.Setenv("STARRY_MODEL_LAN_IP", "10.20.30.40")
+	save("gateway-test", "directresponses", "fixture-secret", "https://gateway.example.org/custom/v1", 200)
 	for _, bad := range []string{"http://1.1.1.1/v1", "https://localhost/v1", base + "?key=x", base + "/messages", base + "/responses", base + "/chat/completions", "https://user@1.1.1.1/v1"} {
 		save("a", "directchat", "fixture-secret", bad, 400)
 	}

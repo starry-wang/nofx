@@ -14,9 +14,9 @@ type Rules = {
   minNotional?: string
 }
 const field =
-  'rounded border border-[#343c47] bg-[#0B0E11] px-3 py-2 min-w-0 text-sm text-[#EAECEF]'
+  'rounded border border-[#a2b1c6] bg-[#f6f8fc] px-3 py-2 min-w-0 text-sm text-[#192434]'
 const action =
-  'rounded px-3 py-2 bg-[#f0b90b] text-black font-medium disabled:opacity-40'
+  'rounded px-3 py-2 bg-[#2152cc] text-white font-medium disabled:opacity-40'
 export default function SpotTestnet() {
   const { token } = useAuth()
   const [pair, setPair] = useState('BTCUSDT'),
@@ -123,7 +123,7 @@ export default function SpotTestnet() {
   }
   return (
     <details
-      className="rounded-xl border border-[#2B3139] bg-[#101418] p-4 text-sm text-[#B7BDC6]"
+      className="rounded-xl border border-[#d7e0ee] bg-[#ffffff] p-4 text-sm text-[#42516c]"
       onToggle={(e) => {
         if (!e.currentTarget.open) {
           e.currentTarget.querySelector('form')?.reset()
@@ -131,7 +131,7 @@ export default function SpotTestnet() {
         }
       }}
     >
-      <summary className="cursor-pointer text-[#EAECEF] font-medium">
+      <summary className="cursor-pointer text-[#192434] font-medium">
         Binance 现货测试网 · 仅校验，不下单
       </summary>
       <div className="mt-3 flex flex-wrap gap-2">

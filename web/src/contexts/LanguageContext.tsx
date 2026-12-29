@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react'
+import { createContext, useContext, useState, useEffect, ReactNode } from 'react'
 import type { Language } from '../i18n/translations'
 
 interface LanguageContextType {
@@ -11,21 +11,21 @@ const LanguageContext = createContext<LanguageContextType | undefined>(
 )
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
-  // The product UI is English-only. Normalize legacy browser state left by the
-  // removed language switcher so an old `language=zh|id` value cannot revive a
-  // partially translated, layout-breaking interface.
-  const [language] = useState<Language>(() => {
-    localStorage.setItem('language', 'en')
-    return 'en'
+  const [language, setLanguage] = useState<Language>(() => {
+    try {
+      const saved = localStorage.getItem('language')
+      if (saved === 'en' || saved === 'zh') return saved
+    } catch { /* browser storage may be disabled */ }
+    return navigator.language?.startsWith('zh') ? 'zh' : 'en'
   })
-
-  const handleSetLanguage = (_lang: Language) => {
-    localStorage.setItem('language', 'en')
-  }
+  useEffect(() => {
+    document.documentElement.lang = language === 'zh' ? 'zh-CN' : language
+    try { localStorage.setItem('language', language) } catch { /* session only */ }
+  }, [language])
 
   return (
     <LanguageContext.Provider
-      value={{ language, setLanguage: handleSetLanguage }}
+      value={{ language, setLanguage }}
     >
       {children}
     </LanguageContext.Provider>

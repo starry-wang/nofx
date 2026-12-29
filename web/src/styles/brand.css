@@ -317,8 +317,24 @@ html {
     display: none;
   }
 }
-@media (max-width: 1023px) {
-  .nofx-nav-toggle {
+.nofx-language {
+  padding: 6px 9px;
+  color: #214fc9;
+  border: 1px solid #b6c8ee;
+  background: #f3f7ff;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+@media (max-width: 520px) {
+  .nofx-navigation-inner { padding: 0 10px; gap: 6px; }
+  .nofx-navigation-actions { gap: 7px; }
+  .nofx-home .nofx-wordmark { display: none; }
+}
+@media (max-width: 1370px) {
+  .nofx-navigation .nofx-nav-toggle {
     display: inline-flex;
   }
   .nofx-nav-links {

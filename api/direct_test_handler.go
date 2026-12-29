@@ -24,7 +24,7 @@ func validDirectURL(raw string) bool {
 			return false
 		}
 	}
-	return security.ValidateURL(raw) == nil
+	return security.ModelGateway(raw) != nil || security.ValidateURL(raw) == nil
 }
 
 // One explicit probe, using only a saved instance owned by this account.

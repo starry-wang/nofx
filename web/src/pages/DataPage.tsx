@@ -30,12 +30,12 @@ type Study = {
   snapshot?: Quote
 }
 const input =
-  'rounded-lg border border-[#36414f] bg-[#10151d] px-3 py-2 text-sm min-w-0 max-w-full'
+  'rounded-lg border border-[#a2b1c6] bg-[#ffffff] px-3 py-2 text-sm min-w-0 max-w-full'
 const box =
-  'rounded-xl border border-[#303a49] bg-[#151b24] p-4 sm:p-5 space-y-4 min-w-0'
+  'rounded-xl border border-[#d7e0ee] bg-[#ffffff] p-4 sm:p-5 space-y-4 min-w-0'
 const button =
-  'rounded-lg bg-[#f4c74d] text-black px-4 py-2 text-sm font-semibold disabled:opacity-45'
-const note = 'text-xs text-[#a3b1c5] leading-5'
+  'rounded-lg bg-[#214fc9] text-white px-4 py-2 text-sm font-semibold disabled:opacity-45'
+const note = 'text-xs text-[#50627a] leading-5'
 const stamp = (value: string) =>
   value && Number.isFinite(Date.parse(value)) && Date.parse(value) > 0
     ? new Date(value).toLocaleString('zh-CN', { hour12: false })
@@ -52,7 +52,7 @@ function Metrics({ quote: q }: { quote: Quote }) {
       </p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {(q.metrics || []).map((m) => (
-          <div className="rounded-lg bg-[#0e131b] p-3" key={m.key}>
+          <div className="rounded-lg bg-[#f2f6fc] p-3" key={m.key}>
             <p className="text-sm">
               {m.label} <span className={note}>{m.window}</span>
             </p>
@@ -63,7 +63,7 @@ function Metrics({ quote: q }: { quote: Quote }) {
                   <span className={note}>{m.unit}</span>
                 </>
               ) : (
-                <span className="text-sm text-amber-300">暂无数据</span>
+                <span className="text-sm text-amber-800">暂无数据</span>
               )}
             </div>
             <p className={note}>
@@ -74,7 +74,7 @@ function Metrics({ quote: q }: { quote: Quote }) {
       </div>
       {!q.metrics?.length && <p>没有可用指标</p>}
       {q.warnings?.map((w, i) => (
-        <p key={i} className="text-sm text-amber-300">
+        <p key={i} className="text-sm text-amber-800">
           {w}
         </p>
       ))}
@@ -84,8 +84,8 @@ function Metrics({ quote: q }: { quote: Quote }) {
 
 function RecordCard({ record: r, open }: { record: Study; open: boolean }) {
   return (
-    <details className="rounded-lg border border-[#334052] p-3" open={open}>
-      <summary className="cursor-pointer text-sm text-[#cedaeb]">
+    <details className="rounded-lg border border-[#d7e0ee] p-3" open={open}>
+      <summary className="cursor-pointer text-sm text-[#253757]">
         {r.symbol} · {r.venue.toUpperCase()} · {stamp(r.created)} ·{' '}
         {r.model ? r.modelName || '模型研究' : '仅数据'}
         {r.oracle ? ' + Oracle' : ''}
@@ -99,7 +99,7 @@ function RecordCard({ record: r, open }: { record: Study; open: boolean }) {
           ([label, text]) =>
             text && (
               <div key={label} className="min-w-0">
-                <h4 className="text-sm font-bold text-[#f4c74d]">{label}</h4>
+                <h4 className="text-sm font-bold text-[#214fc9]">{label}</h4>
                 <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6">
                   {text}
                 </p>
@@ -259,7 +259,7 @@ export function DataPage() {
     }
   }
   return (
-    <main className="min-h-screen bg-[#0b0e11] px-4 py-6 text-[#ebf1fa]">
+    <main className="min-h-screen bg-[#f6f8fc] px-4 py-6 text-[#192434]">
       <div className="mx-auto max-w-6xl space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -297,14 +297,14 @@ export function DataPage() {
         </header>
         <section className={box} aria-live="polite">
           {quoteError ? (
-            <p role="alert" className="text-amber-300">
+            <p role="alert" className="text-amber-800">
               {quoteError}
             </p>
           ) : quote ? (
             <>
               <div className="flex flex-wrap justify-between gap-2">
                 <h2>交易所公开指标</h2>
-                <span className="text-xs text-[#79dcc4]">
+                <span className="text-xs text-[#116241]">
                   {quote.paidEnabled
                     ? '商业数据已开启，本页仅用公开接口'
                     : '商业数据已关闭'}
@@ -320,7 +320,7 @@ export function DataPage() {
           </p>
         </section>
         {issues.map((x) => (
-          <p key={x} className="text-sm text-amber-300">
+          <p key={x} className="text-sm text-amber-800">
             {x}
           </p>
         ))}
@@ -355,7 +355,7 @@ export function DataPage() {
                   : '创建私有模板'}
             </button>
             {saved && (
-              <p role="status" className="text-sm text-emerald-300">
+              <p role="status" className="text-sm text-emerald-800">
                 已创建「{saved}」，未激活。
               </p>
             )}
@@ -363,7 +363,7 @@ export function DataPage() {
           <fieldset disabled={!!pending} className={box}>
             <div className="flex justify-between">
               <h2 className="font-semibold">快照研究</h2>
-              <a href="/models" className="text-sm text-[#f4c74d]">
+              <a href="/models" className="text-sm text-[#214fc9]">
                 管理模型 →
               </a>
             </div>
@@ -411,7 +411,7 @@ export function DataPage() {
           </fieldset>
         </div>
         {error && (
-          <p role="alert" className="text-amber-300">
+          <p role="alert" className="text-amber-800">
             {error}
           </p>
         )}

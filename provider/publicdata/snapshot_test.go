@@ -119,3 +119,41 @@ func TestPublicLive(t *testing.T) {
 		}
 	}
 }
+
+func TestBinanceBlocked(t *testing.T) {
+	for _, status := range []int{403, 418, 429, 451} {
+		var n atomic.Int32
+		s := newService(fixture(func(r *http.Request) (*http.Response, error) {
+			n.Add(1)
+			if r.URL.Host != "fapi.binance.com" {
+				t.Error("venue changed")
+			}
+			return &http.Response{StatusCode: status, Body: http.NoBody}, nil
+		}))
+		report, e := s.snapshot(context.Background(), "ETHUSDT", "binance")
+		if e != ErrUnavailable || n.Load() != 4 || len(report.Warnings) != 6 {
+			t.Fatal(n.Load(), report, e)
+		}
+		for _, w := range report.Warnings {
+			if !strings.Contains(w, fmt.Sprint(status)) {
+				t.Fatal(w)
+			}
+		}
+	}
+}
+func TestBinanceRetry(t *testing.T) {
+	var n atomic.Int32
+	s := newService(fixture(func(r *http.Request) (*http.Response, error) {
+		if r.URL.String() != binanceBase+"fapi/v1/ticker/24hr?symbol=BTCUSDT" {
+			t.Error("request changed")
+		}
+		if n.Add(1) == 1 {
+			return &http.Response{StatusCode: 503, Body: http.NoBody}, nil
+		}
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"symbol":"BTCUSDT"}`))}, nil
+	}))
+	var body struct{ Symbol string }
+	if !s.get(context.Background(), binanceBase+"fapi/v1/ticker/24hr?symbol=BTCUSDT", &body, make([]Metric, 2)) || body.Symbol != "BTCUSDT" || n.Load() != 2 {
+		t.Fatal(body)
+	}
+}

@@ -32,6 +32,7 @@ export default function HeaderBar({
   isLoggedIn = false,
   currentPage,
   language = 'en',
+  onLanguageChange,
   user,
   onLogout,
   onPageChange,
@@ -95,7 +96,7 @@ export default function HeaderBar({
       label: t('realtimeNav', language),
       auth: true,
     },
-    { page: 'faq', path: ROUTES.faq, label: 'Help', auth: false },
+    { page: 'faq', path: ROUTES.faq, label: language === 'zh' ? '帮助' : 'Help', auth: false },
   ]
   const open = (tab: (typeof tabs)[number]) => {
     if (tab.auth && !isLoggedIn) {
@@ -129,6 +130,13 @@ export default function HeaderBar({
         </div>
         <div id="dash-header-slot" />
         <div className="nofx-navigation-actions">
+          {onLanguageChange && (
+            <button type="button" className="nofx-language" aria-label="中文 / English"
+              title="中文 / English · 部分内容保留原文 / Some content remains in its original language"
+              onClick={() => onLanguageChange(language === 'zh' ? 'en' : 'zh')}>
+              {language === 'zh' ? 'English' : '中文'}
+            </button>
+          )}
           <div className="nofx-nav-wallet">
             <HyperliquidWalletConnect
               language={language}
@@ -152,7 +160,7 @@ export default function HeaderBar({
               {userOpen && (
                 <div className="nofx-user-menu" id="nofx-user-menu">
                   <div className="nofx-user-identity">
-                    <small>Signed in as</small>
+                    <small>{language === 'zh' ? '当前账号' : 'Signed in as'}</small>
                     <strong>{user.email}</strong>
                   </div>
                   <button
@@ -161,7 +169,7 @@ export default function HeaderBar({
                       setUserOpen(false)
                     }}
                   >
-                    <Settings size={16} /> Account settings
+                    <Settings size={16} /> {language === 'zh' ? '账号设置' : 'Account settings'}
                   </button>
                   {[
                     { name: 'GitHub', href: OFFICIAL_LINKS.github },

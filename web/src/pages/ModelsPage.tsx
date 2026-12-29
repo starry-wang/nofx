@@ -104,13 +104,11 @@ export default function ModelsPage({
         )
       )
       await load()
-    } catch {
-      setMessage(
-        t(
-          '未能确认保存，请刷新后检查地址、密钥或账户权限。',
-          'Save unconfirmed. Refresh and check URL, key and permissions.'
-        )
-      )
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : ''
+      setMessage(reason.includes('HTTPS') ? t('地址校验未通过。请检查 HTTPS 基础地址、DNS 和企业内网授权。', 'URL rejected. Check HTTPS base URL, DNS and private gateway approval.') :
+        reason.includes('API Key') ? t('新增模型或更换地址需填写新密钥。','A new model or endpoint requires a new API key.') :
+        t('保存未确认，请检查登录状态和服务端加密配置。','Save unconfirmed. Check sign-in and server encryption configuration.'))
     } finally {
       setBusy(false)
     }

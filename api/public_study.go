@@ -49,7 +49,7 @@ func (p *studyService) data(c *gin.Context) {
 		if errors.Is(e, publicdata.ErrInvalid) {
 			failPaper(c, 400, e.Error())
 		} else {
-			failPaper(c, 502, "该交易所公开行情不可用，未切换数据源")
+			failPaper(c, 502, "该交易所公开行情不可用，未切换数据源。"+strings.Join(r.Warnings, "；"))
 		}
 		return
 	}

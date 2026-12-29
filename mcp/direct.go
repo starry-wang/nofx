@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"nofx/security"
 	"strings"
 )
 
@@ -231,6 +232,9 @@ func (c *directClient) CallWithRequestFull(r *Request) (*LLMResponse, error) {
 		req.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
 	client := *c.HTTPClient
+	if transport := security.ModelGateway(c.BaseURL); transport != nil {
+		client.Transport = transport
+	}
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	resp, e := client.Do(req)
 	if e != nil {

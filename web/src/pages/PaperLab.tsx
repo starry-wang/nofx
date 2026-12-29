@@ -18,11 +18,11 @@ const labels = {
   hybrid: '混合策略',
 }
 const colors = {
-  hold: '#9baabd',
-  ma200: '#f0b90b',
-  momentum: '#27c2c9',
-  ai: '#be9bff',
-  hybrid: '#fa8763',
+  hold: '#52657c',
+  ma200: '#2152cc',
+  momentum: '#007463',
+  ai: '#7144bd',
+  hybrid: '#b8471e',
 }
 type Mode = keyof typeof labels
 type Entry = {
@@ -76,14 +76,14 @@ const money = (n: number) =>
     minimumFractionDigits: 2,
   })
 const pct = (n: number) => (n * 100).toFixed(2) + '%'
-const panel = 'rounded-xl border border-[#2b3139] bg-[#12161c] p-4 sm:p-5'
+const panel = 'rounded-xl border border-[#d7e0ee] bg-[#ffffff] p-4 sm:p-5'
 const input =
-  'rounded-lg border border-[#363c46] bg-[#0b0e11] text-[#eaecef] py-2 px-3 max-w-full'
+  'rounded-lg border border-[#a2b1c6] bg-[#f6f8fc] text-[#192434] py-2 px-3 max-w-full'
 const button =
-  'rounded-lg bg-[#f0b90b] px-4 py-2 text-sm font-semibold text-black disabled:opacity-40'
-const muted = 'text-xs text-[#929eae] leading-5'
+  'rounded-lg bg-[#2152cc] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40'
+const muted = 'text-xs text-[#50627a] leading-5'
 const tone = (n: number) =>
-  n < 0 ? 'text-[#f6465d]' : n > 0 ? 'text-[#0ecb81]' : ''
+  n < 0 ? 'text-[#b32540]' : n > 0 ? 'text-[#116241]' : ''
 
 export function rolling(values: number[], baseline: number[]) {
   const v = [10000, ...values],
@@ -118,7 +118,7 @@ function Results({ run }: { run: Run }) {
     .filter((h) => !traded || Math.abs(h.trade) > 1e-6)
     .reverse()
   const table =
-    'w-full whitespace-nowrap text-right text-sm [&_td]:px-3 [&_th]:px-3 [&_td]:py-3 [&_th]:py-2 [&_th]:font-normal [&_th]:text-[#929eae] [&_tr]:border-b [&_tr]:border-[#252c36]'
+    'w-full whitespace-nowrap text-right text-sm [&_td]:px-3 [&_th]:px-3 [&_td]:py-3 [&_th]:py-2 [&_th]:font-normal [&_th]:text-[#50627a] [&_tr]:border-b [&_tr]:border-[#d7e0ee]'
   return (
     <>
       <section className={panel}>
@@ -133,7 +133,7 @@ function Results({ run }: { run: Run }) {
           </div>
         </div>
         {points.length === 1 ? (
-          <p className="py-10 text-center text-[#929eae]">
+          <p className="py-10 text-center text-[#50627a]">
             {run.follow
               ? run.stopped
                 ? '停止前没有结算记录。'
@@ -144,23 +144,23 @@ function Results({ run }: { run: Run }) {
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={points}>
-                <CartesianGrid vertical={false} stroke="#27303a" />
+                <CartesianGrid vertical={false} stroke="#d7e0ee" />
                 <XAxis
                   dataKey="day"
                   minTickGap={35}
-                  stroke="#8491a2"
+                  stroke="#52657c"
                   fontSize={11}
                 />
                 <YAxis
                   width={65}
                   domain={['auto', 'auto']}
-                  stroke="#8491a2"
+                  stroke="#52657c"
                   fontSize={11}
                 />
                 <Tooltip
                   contentStyle={{
-                    background: '#151b23',
-                    borderColor: '#333e4a',
+                    background: '#ffffff',
+                    borderColor: '#d7e0ee',
                   }}
                   formatter={(v) => money(Number(v))}
                 />
@@ -216,7 +216,7 @@ function Results({ run }: { run: Run }) {
                           {i + 1}　{labels[a.mode]}
                         </button>
                         {a.halt && (
-                          <span className="text-red-400"> · 已停机</span>
+                          <span className="text-red-700"> · 已停机</span>
                         )}
                       </td>
                       <td>{money(a.nav)}</td>
@@ -266,7 +266,7 @@ function Results({ run }: { run: Run }) {
             />{' '}
             仅成交
           </label>
-          <span className="ml-auto text-[#adb8c9]">
+          <span className="ml-auto text-[#42516c]">
             现金 {money(selected.cash)} · 持仓 {selected.qty.toFixed(6)}{' '}
             {run.symbol.split('-')[0]}
           </span>
@@ -310,7 +310,7 @@ function Results({ run }: { run: Run }) {
             </tbody>
           </table>
           {!ledger.length && (
-            <p className="text-center p-4 text-gray-400">暂无符合条件的记录</p>
+            <p className="text-center p-4 text-gray-600">暂无符合条件的记录</p>
           )}
         </div>
       </section>
@@ -483,7 +483,7 @@ function Workspace({ token }: { token: string }) {
         </div>
       </div>
       {error && (
-        <p role="alert" className="text-red-400 break-words">
+        <p role="alert" className="text-red-700 break-words">
           {error}　
           <button
             className="underline"
@@ -495,7 +495,7 @@ function Workspace({ token }: { token: string }) {
         </p>
       )}
       {busy && (
-        <p role="status" className="text-yellow-400">
+        <p role="status" className="text-amber-800">
           正在同步，请勿重复提交…
         </p>
       )}
@@ -586,7 +586,7 @@ function Workspace({ token }: { token: string }) {
             )}
           </fieldset>
           {model && (
-            <p className="text-yellow-400 mb-3">
+            <p className="text-amber-800 mb-3">
               实际调用可能收费。每次推进需确认，AI
               和混合组共用一份建议，分别按一次估算费用计账。历史回放可能受模型已有知识影响。
             </p>
@@ -637,7 +637,7 @@ function Workspace({ token }: { token: string }) {
                   {!active.stopped && (
                     <button
                       disabled={busy}
-                      className={input + ' text-red-400'}
+                      className={input + ' text-red-700'}
                       onClick={stop}
                     >
                       永久停止
@@ -694,7 +694,7 @@ function Workspace({ token }: { token: string }) {
                       : '后端运行时每 15 分钟检查已收盘日线，按前一日收盘信号、次日开盘价格模拟。缺漏日期事后补算，不是实时成交。'}
                   </p>
                   {active.warning && (
-                    <p role="alert" className="text-yellow-400 break-words">
+                    <p role="alert" className="text-amber-800 break-words">
                       {active.warning}
                     </p>
                   )}

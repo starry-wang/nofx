@@ -394,6 +394,8 @@ function DashboardRoute() {
 }
 
 export function AppRoutes() {
+  const { language, setLanguage } = useLanguage()
+  const zh = language === 'zh'
   const { user, token, isLoading, logout } = useAuth()
   const { config: systemConfig, loading: configLoading } = useSystemConfig()
   const { pathname } = useLocation()
@@ -410,19 +412,21 @@ export function AppRoutes() {
     return <SetupPage />
   }
 
-  const lab = <div key={user?.id} className="min-h-screen bg-[#0b0e11] px-4 py-6 text-[#eaecef]"><PaperLab />{!systemConfig?.research_only && <SpotTestnet />}</div>
+  const lab = <div key={user?.id} className="min-h-screen bg-[#f6f8fc] px-4 py-6 text-[#192434]"><PaperLab />{!systemConfig?.research_only && <SpotTestnet />}</div>
   if (systemConfig?.research_only) {
     if (pathname === ROUTES.resetPassword) return <ResetPasswordPage />
     if (pathname === ROUTES.register && !isAuthenticated) return <RegisterPage />
     if (!isAuthenticated) return <LoginPage />
-    return <div className="min-h-screen bg-[#0b0e11] text-[#eaecef]">
-      <header className="flex h-16 items-center gap-4 border-b border-[#2b3139] px-4 text-sm">
-        <a href="/paper" className="font-bold text-[#f0b90b]">Starry Quant Lab</a>
-        <a href="/paper">日线模拟</a><a href="/models">模型</a><a href="/market">市场</a><a href="/data">数据</a>
-        <span className="ml-auto text-emerald-400">仅研究</span><button onClick={() => logout()}>退出</button>
+    return <div className="min-h-screen bg-[#f6f8fc] text-[#192434]">
+      <header className="flex flex-wrap min-h-16 py-2 items-center gap-3 bg-white border-b border-[#d7e0ee] px-4 text-sm">
+        <a href="/paper" className="font-bold text-[#2152cc]">Starry Quant Lab</a>
+        <a href="/paper">{zh ? '日线模拟' : 'Paper'}</a><a href="/models">{zh ? '模型' : 'Models'}</a><a href="/market">{zh ? '市场' : 'Market'}</a><a href="/data">{zh ? '数据' : 'Data'}</a>
+        <span className="ml-auto text-emerald-800">{zh ? '仅研究' : 'Research only'}</span>
+        <button type="button" className="nofx-language" aria-label="中文 / English" onClick={() => setLanguage(zh ? 'en' : 'zh')}>{zh ? 'English' : '中文'}</button>
+        <button onClick={() => logout()}>{zh ? '退出' : 'Sign out'}</button>
       </header>
       {pathname === ROUTES.data ? <DataPage key={user?.id} /> : pathname === ROUTES.models ? <ModelsPage key={user?.id} research /> : pathname === ROUTES.market ? <MarketPulse /> : lab}
-      <footer className="p-4 text-center text-xs text-gray-400"><a href="https://github.com/starry-wang/nofx/tree/dev">Starry Quant Lab · AGPL 源码</a></footer>
+      <footer className="p-4 text-center text-xs text-gray-600"><a href="https://github.com/starry-wang/nofx/tree/dev">Starry Quant Lab · AGPL 源码</a></footer>
     </div>
   }
   return (

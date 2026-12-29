@@ -4,10 +4,13 @@ package publicdata
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"strconv"
 	"strings"
@@ -16,12 +19,13 @@ import (
 )
 
 type Metric struct {
-	Key    string   `json:"key"`
-	Label  string   `json:"label"`
-	Value  *float64 `json:"value"`
-	Unit   string   `json:"unit"`
-	AsOf   string   `json:"asOf"`
-	Window string   `json:"window"`
+	problem string
+	Key     string   `json:"key"`
+	Label   string   `json:"label"`
+	Value   *float64 `json:"value"`
+	Unit    string   `json:"unit"`
+	AsOf    string   `json:"asOf"`
+	Window  string   `json:"window"`
 }
 type Report struct {
 	Symbol   string   `json:"symbol"`
@@ -97,7 +101,11 @@ func (s *service) snapshot(ctx context.Context, symbol, venue string) (Report, e
 	}
 	for _, m := range r.Metrics {
 		if m.Value == nil {
-			r.Warnings = append(r.Warnings, m.Label+"：缺失、过期或格式异常")
+			why := m.problem
+			if why == "" {
+				why = "未返回有效数据或目标时段尚未公布"
+			}
+			r.Warnings = append(r.Warnings, m.Label+"："+why)
 		}
 	}
 	ttl := 30 * time.Second
@@ -115,22 +123,69 @@ func (s *service) snapshot(ctx context.Context, symbol, venue string) (Report, e
 	e.data, _ = json.Marshal(r)
 	return r, e.err
 }
-func (s *service) get(ctx context.Context, url string, out any) bool {
+
+// Only retry temporary failures against the same public GET URL. No retry
+// for access controls, throttling, invalid payloads or redirects. Bound both
+// attempts together so one stalled exchange cannot block the next snapshot.
+func (s *service) get(ctx context.Context, url string, out any, metrics []Metric) bool {
+	ctx, cancel := context.WithTimeout(ctx, 7500*time.Millisecond)
+	defer cancel()
+	reason, retry := s.once(ctx, url, out)
+	if retry && ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-time.After(150 * time.Millisecond):
+			reason, _ = s.once(ctx, url, out)
+		}
+	}
+	if reason != "" {
+		for i := range metrics {
+			metrics[i].problem = reason
+		}
+	}
+	return reason == ""
+}
+func (s *service) once(ctx context.Context, url string, out any) (string, bool) {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return false
+		return "请求地址错误", false
 	}
+	req.Header.Set("Cache-Control", "no-cache")
 	res, err := s.client.Do(req)
 	if err != nil {
-		return false
+		var dns *net.DNSError
+		var cert *tls.CertificateVerificationError
+		switch {
+		case errors.Is(err, context.Canceled):
+			return "请求取消", false
+		case errors.Is(err, context.DeadlineExceeded):
+			return "交易所响应超时", true
+		case errors.As(err, &cert):
+			return "交易所 TLS 证书验证失败", false
+		case errors.As(err, &dns):
+			return "交易所域名解析失败", dns.IsTemporary || dns.IsTimeout
+		default:
+			return "交易所连接失败", true
+		}
 	}
 	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return false
+	switch res.StatusCode {
+	case 200:
+	case 451:
+		return "HTTP 451，所在地区无法使用该接口", false
+	case 403:
+		return "HTTP 403，交易所拒绝访问", false
+	case 429, 418:
+		return fmt.Sprintf("HTTP %d，交易所限流，请稍后刷新", res.StatusCode), false
+	default:
+		return fmt.Sprintf("交易所 HTTP %d", res.StatusCode), res.StatusCode == 502 || res.StatusCode == 503 || res.StatusCode == 504
 	}
 	b, err := io.ReadAll(io.LimitReader(res.Body, 65537))
-	if err != nil || len(b) > 65536 {
-		return false
+	if err != nil {
+		return "响应读取中断", true
+	}
+	if len(b) > 65536 {
+		return "响应过长", false
 	}
 	if strings.HasPrefix(url, okxBase) {
 		var data struct {
@@ -138,11 +193,27 @@ func (s *service) get(ctx context.Context, url string, out any) bool {
 			Data json.RawMessage
 		}
 		if json.Unmarshal(b, &data) != nil || data.Code != "0" {
-			return false
+			return "交易所接口响应异常", false
 		}
 		b = data.Data
 	}
-	return json.Unmarshal(b, out) == nil
+	if json.Unmarshal(b, out) != nil {
+		return "交易所数据格式异常", false
+	}
+	return "", false
+}
+func validateTime(metrics []Metric, now time.Time, ts int64) bool {
+	if fresh(now, ts) {
+		return true
+	}
+	reason := "行情时间无效"
+	if ts > 0 {
+		reason = "时间戳超出有效范围：" + time.UnixMilli(ts).UTC().Format(time.RFC3339) + "，请核对系统时间"
+	}
+	for i := range metrics {
+		metrics[i].problem = reason
+	}
+	return false
 }
 func number(v string) float64 {
 	n, e := strconv.ParseFloat(v, 64)
@@ -164,7 +235,7 @@ func fresh(now time.Time, ts int64) bool {
 }
 func ticker(m []Metric, now time.Time, ts int64, last, open string) {
 	p, o := number(last), number(open)
-	if !fresh(now, ts) || !(p > 0) {
+	if !validateTime(m[:2], now, ts) || !(p > 0) {
 		return
 	}
 	m[0].set(p, time.UnixMilli(ts))
@@ -189,23 +260,23 @@ const binanceBase = "https://fapi.binance.com/"
 func (s *service) okx(ctx context.Context, id string, now time.Time, m []Metric, fetch func(func())) {
 	fetch(func() {
 		var rows []struct{ InstId, Last, Open24h, Ts string }
-		if s.get(ctx, okxBase+"market/ticker?instId="+id, &rows) && len(rows) == 1 && rows[0].InstId == id {
+		if s.get(ctx, okxBase+"market/ticker?instId="+id, &rows, m[:2]) && len(rows) == 1 && rows[0].InstId == id {
 			v := rows[0]
 			ticker(m, now, ms(v.Ts), v.Last, v.Open24h)
 		}
 	})
 	fetch(func() {
 		var rows []struct{ InstId, FundingRate, Ts string }
-		if s.get(ctx, okxBase+"public/funding-rate?instId="+id, &rows) && len(rows) == 1 && rows[0].InstId == id {
+		if s.get(ctx, okxBase+"public/funding-rate?instId="+id, &rows, m[4:5]) && len(rows) == 1 && rows[0].InstId == id {
 			v := rows[0]
-			if fresh(now, ms(v.Ts)) {
+			if validateTime(m[4:5], now, ms(v.Ts)) {
 				m[4].set(number(v.FundingRate)*100, time.UnixMilli(ms(v.Ts)))
 			}
 		}
 	})
 	fetch(func() {
 		var rows [][]string
-		if !s.get(ctx, okxBase+"rubik/stat/contracts/open-interest-history?instId="+id+"&period=1H&limit=4", &rows) {
+		if !s.get(ctx, okxBase+"rubik/stat/contracts/open-interest-history?instId="+id+"&period=1H&limit=4", &rows, m[2:4]) {
 			return
 		}
 		samples := map[int64]string{}
@@ -218,7 +289,7 @@ func (s *service) okx(ctx context.Context, id string, now time.Time, m []Metric,
 	})
 	fetch(func() {
 		var rows [][]string
-		if !s.get(ctx, okxBase+"rubik/stat/taker-volume-contract?instId="+id+"&period=1H&unit=2&limit=4", &rows) {
+		if !s.get(ctx, okxBase+"rubik/stat/taker-volume-contract?instId="+id+"&period=1H&unit=2&limit=4", &rows, m[5:]) {
 			return
 		}
 		end := now.Truncate(time.Hour)
@@ -239,7 +310,7 @@ func (s *service) binance(ctx context.Context, id string, now time.Time, m []Met
 			Symbol, LastPrice, OpenPrice string
 			CloseTime                    int64
 		}
-		if s.get(ctx, binanceBase+"fapi/v1/ticker/24hr?symbol="+id, &row) && row.Symbol == id {
+		if s.get(ctx, binanceBase+"fapi/v1/ticker/24hr?symbol="+id, &row, m[:2]) && row.Symbol == id {
 			ticker(m, now, row.CloseTime, row.LastPrice, row.OpenPrice)
 		}
 	})
@@ -248,7 +319,7 @@ func (s *service) binance(ctx context.Context, id string, now time.Time, m []Met
 			Symbol, LastFundingRate string
 			Time                    int64
 		}
-		if s.get(ctx, binanceBase+"fapi/v1/premiumIndex?symbol="+id, &row) && row.Symbol == id && fresh(now, row.Time) {
+		if s.get(ctx, binanceBase+"fapi/v1/premiumIndex?symbol="+id, &row, m[4:5]) && row.Symbol == id && validateTime(m[4:5], now, row.Time) {
 			m[4].set(number(row.LastFundingRate)*100, time.UnixMilli(row.Time))
 		}
 	})
@@ -257,7 +328,7 @@ func (s *service) binance(ctx context.Context, id string, now time.Time, m []Met
 			Symbol, SumOpenInterest string
 			Timestamp               int64
 		}
-		if !s.get(ctx, binanceBase+"futures/data/openInterestHist?symbol="+id+"&period=1h&limit=4", &rows) {
+		if !s.get(ctx, binanceBase+"futures/data/openInterestHist?symbol="+id+"&period=1h&limit=4", &rows, m[2:4]) {
 			return
 		}
 		samples := map[int64]string{}
@@ -270,7 +341,7 @@ func (s *service) binance(ctx context.Context, id string, now time.Time, m []Met
 	})
 	fetch(func() {
 		var rows [][]json.RawMessage
-		if !s.get(ctx, binanceBase+"fapi/v1/klines?symbol="+id+"&interval=1h&limit=3", &rows) {
+		if !s.get(ctx, binanceBase+"fapi/v1/klines?symbol="+id+"&interval=1h&limit=3", &rows, m[5:]) {
 			return
 		}
 		end := now.Truncate(time.Hour)

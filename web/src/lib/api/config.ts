@@ -53,7 +53,7 @@ export const configApi = {
     if (!config.transport_encryption) {
       // Transport encryption disabled, send plaintext
       const result = await httpClient.put(`${API_BASE}/models`, request)
-      if (!result.success) throw new Error('Failed to update model configs')
+      if (!result.success) throw new Error(result.message || 'Failed to update model configs')
       return
     }
 
@@ -76,7 +76,7 @@ export const configApi = {
 
     // Send encrypted data
     const result = await httpClient.put(`${API_BASE}/models`, encryptedPayload)
-    if (!result.success) throw new Error('Failed to update model configs')
+    if (!result.success) throw new Error(result.message || 'Failed to update model configs')
   },
 
   async getExchangeConfigs(): Promise<Exchange[]> {
