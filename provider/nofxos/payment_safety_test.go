@@ -16,6 +16,7 @@ import (
 )
 
 func TestPaidAI500NeverRetriesHTTPOrParsingFailures(t *testing.T) {
+	t.Setenv("STARRY_PAID_DATA", "1")
 	for _, status := range []int{402, 429, 502, 200} {
 		t.Run(fmt.Sprint(status), func(t *testing.T) {
 			key, _ := crypto.GenerateKey()
@@ -104,6 +105,7 @@ func TestLegacyConstructorsCannotBypassPaidGateway(t *testing.T) {
 }
 
 func TestLegacyAuthRemovalPreservesFiltersAndNormalizesKey(t *testing.T) {
+	t.Setenv("STARRY_PAID_DATA", "1")
 	key, _ := crypto.GenerateKey()
 	var requests atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

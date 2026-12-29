@@ -418,10 +418,10 @@ export function AppRoutes() {
     return <div className="min-h-screen bg-[#0b0e11] text-[#eaecef]">
       <header className="flex h-16 items-center gap-4 border-b border-[#2b3139] px-4 text-sm">
         <a href="/paper" className="font-bold text-[#f0b90b]">Starry Quant Lab</a>
-        <a href="/paper">日线模拟</a><a href="/models">模型</a><a href="/market">市场</a>
+        <a href="/paper">日线模拟</a><a href="/models">模型</a><a href="/market">市场</a><a href="/data">数据</a>
         <span className="ml-auto text-emerald-400">仅研究</span><button onClick={() => logout()}>退出</button>
       </header>
-      {pathname === ROUTES.models ? <ModelsPage key={user?.id} research /> : pathname === ROUTES.market ? <MarketPulse /> : lab}
+      {pathname === ROUTES.data ? <DataPage key={user?.id} /> : pathname === ROUTES.models ? <ModelsPage key={user?.id} research /> : pathname === ROUTES.market ? <MarketPulse /> : lab}
       <footer className="p-4 text-center text-xs text-gray-400"><a href="https://github.com/starry-wang/nofx/tree/dev">Starry Quant Lab · AGPL 源码</a></footer>
     </div>
   }
@@ -480,9 +480,9 @@ export function AppRoutes() {
         <Route
           path={ROUTES.data}
           element={
-            <AppChrome currentPage="data" showFooter={false}>
-              <DataPage />
-            </AppChrome>
+            isAuthenticated ? <AppChrome currentPage="data" showFooter={false}>
+              <DataPage key={user?.id} />
+            </AppChrome> : <Navigate to={ROUTES.login} replace />
           }
         />
         <Route

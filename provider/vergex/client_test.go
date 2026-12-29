@@ -43,6 +43,7 @@ func TestParseDirectionChangeLeaderboard(t *testing.T) {
 }
 
 func TestDirectionChangeRequestsUseExactPathsAndParams(t *testing.T) {
+	t.Setenv("STARRY_PAID_DATA", "1")
 	type seenRequest struct {
 		path  string
 		query url.Values
@@ -180,6 +181,7 @@ func testClient(t *testing.T, baseURL string) *Client {
 }
 
 func TestHeatmapCanonicalMarketTypeAndLocalValidation(t *testing.T) {
+	t.Setenv("STARRY_PAID_DATA", "1")
 	calls := 0
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls++
@@ -203,6 +205,7 @@ func TestHeatmapCanonicalMarketTypeAndLocalValidation(t *testing.T) {
 }
 
 func TestHolderWinrateRequestsUseExactPathsAndParams(t *testing.T) {
+	t.Setenv("STARRY_PAID_DATA", "1")
 	type seenRequest struct {
 		path  string
 		query url.Values

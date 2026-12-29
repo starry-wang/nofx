@@ -265,6 +265,7 @@ function simplifyConfig(
     },
     grid_config: null,
     publish_config: config?.publish_config,
+    public_venue: config?.public_venue,
     extensions: config?.extensions,
   }
 }

@@ -39,6 +39,7 @@ export interface PromptSectionsConfig {
 }
 
 export interface StrategyConfig {
+  public_venue?: 'okx' | 'binance'
   extensions?: {
     enabled: boolean;
     mode?: 'fixed' | 'auto';

@@ -51,6 +51,8 @@ type paperService struct {
 }
 
 func (s *Server) registerPaper(g *gin.RouterGroup) {
+	s.registerPublicStrategy(g)
+	s.registerStudies(g)
 	p := &paperService{s: s, candles: historyBars}
 	g.GET("/paper", p.handle)
 	g.POST("/paper", p.handle)
@@ -85,7 +87,7 @@ func (p *paperService) handle(c *gin.Context) {
 		available := []gin.H{}
 		for _, m := range models {
 			if m.Enabled && m.UserID == uid && m.APIKey != "" {
-				available = append(available, gin.H{"id": m.ID, "name": m.Name})
+				available = append(available, gin.H{"id": m.ID, "name": m.Name, "provider": m.Provider})
 			}
 		}
 		rows, err := db.Query(`SELECT state FROM paper_runs WHERE owner=? ORDER BY rowid DESC`, uid)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"nofx/provider/publicdata"
 	"nofx/store"
 	"nofx/toolbridge"
 	"strings"
@@ -30,6 +31,32 @@ func traceCall(ctx context.Context, kind, name string, start time.Time, size int
 }
 
 func (e *StrategyEngine) ExtensionPrompt(ctx context.Context) (string, error) {
+	extra, err := e.extensionOnly(ctx)
+	if err != nil || e.config.PublicVenue == "" {
+		return extra, err
+	}
+	// Only the explicit live-extension path reaches this code, never historical replay.
+	return e.withPublicReports(ctx, extra, publicdata.Snapshot)
+}
+
+func (e *StrategyEngine) withPublicReports(ctx context.Context, extra string, fetch func(context.Context, string, string) (publicdata.Report, error)) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 16*time.Second)
+	defer cancel()
+	for _, symbol := range []string{"BTCUSDT", "ETHUSDT"} {
+		start := time.Now()
+		r, err := fetch(ctx, symbol, e.config.PublicVenue)
+		data, encodeErr := json.Marshal(r)
+		failed := err != nil || encodeErr != nil || r.Venue != e.config.PublicVenue || r.Symbol != symbol
+		traceCall(ctx, "public", e.config.PublicVenue+":"+symbol, start, len(data), failed)
+		if failed {
+			return "", errors.New("公开市场快照不可用，已停止本轮分析，不切换供应商")
+		}
+		extra += "\nPublic derivatives snapshot (not execution quotes). Respect venue, timestamps and units. Missing is not zero. Taker imbalance is not wallet netflow.\n" + string(data)
+	}
+	return extra, nil
+}
+
+func (e *StrategyEngine) extensionOnly(ctx context.Context) (string, error) {
 	x := e.config.Extensions
 	if x == nil || !x.Enabled {
 		return "", nil

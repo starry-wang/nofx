@@ -11,6 +11,7 @@ import (
 	"nofx/mcp"
 	"nofx/mcp/payment"
 	"nofx/provider/hyperliquid"
+	"nofx/provider/paidgate"
 	"os"
 	"sort"
 	"strings"
@@ -413,6 +414,9 @@ func addQueryDefaults(params url.Values, q Query, includeMarket bool) {
 }
 
 func (c *Client) doGET(ctx context.Context, path string, params url.Values) ([]byte, error) {
+	if !paidgate.Enabled() {
+		return nil, paidgate.ErrDisabled
+	}
 	if c == nil {
 		return nil, fmt.Errorf("vergex client is nil")
 	}

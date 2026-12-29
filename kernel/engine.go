@@ -198,6 +198,14 @@ type StrategyEngine struct {
 // Paid market data always goes through Claw402. If no key is passed, resolve
 // CLAW402_WALLET_KEY; missing/invalid wallets disable paid data, not payment.
 func NewStrategyEngine(config *store.StrategyConfig, claw402WalletKey ...string) *StrategyEngine {
+	if config != nil && config.PublicVenue != "" {
+		// Do not resolve payment clients, including environment defaults, for public strategies.
+		cfg := *config
+		cfg.CoinSource = store.CoinSourceConfig{SourceType: "static", StaticCoins: []string{"BTCUSDT", "ETHUSDT"}}
+		cfg.Indicators.EnableQuantData, cfg.Indicators.EnableOIRanking, cfg.Indicators.EnableNetFlowRanking, cfg.Indicators.EnablePriceRanking = false, false, false, false
+		cfg.Indicators.NofxOSAPIKey = ""
+		return &StrategyEngine{config: &cfg, nofxosClient: nofxos.NewClient("", ""), vergexRankingCache: make(map[string]*vergex.DirectionChangeItem)}
+	}
 	walletKey := ""
 	if len(claw402WalletKey) > 0 {
 		walletKey = strings.TrimSpace(claw402WalletKey[0])
@@ -281,8 +289,13 @@ func (e *StrategyEngine) GetCandidateCoins() ([]CandidateCoin, error) {
 	symbolSources := make(map[string][]string)
 
 	coinSource := e.config.CoinSource
+	if v := e.config.PublicVenue; v != "" && v != "okx" && v != "binance" {
+		return nil, fmt.Errorf("不支持的公开行情来源")
+	}
 
 	switch coinSource.SourceType {
+	case "coinpool":
+		return nil, fmt.Errorf("旧版 CoinPool 已停用，请到数据源页面创建独立公开策略副本，原策略不变")
 	case "static":
 		for _, symbol := range coinSource.StaticCoins {
 			symbol = market.Normalize(symbol)

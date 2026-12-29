@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"nofx/mcp"
 	"nofx/mcp/payment"
+	"nofx/provider/paidgate"
 	"os"
 	"strings"
 	"time"
@@ -84,6 +85,9 @@ func (c *Claw402DataClient) DoRequest(endpoint string) ([]byte, error) {
 
 // DoRequestContext preserves request cancellation through payment and data reads.
 func (c *Claw402DataClient) DoRequestContext(ctx context.Context, endpoint string) ([]byte, error) {
+	if !paidgate.Enabled() {
+		return nil, paidgate.ErrDisabled
+	}
 	claw402Path := mapEndpoint(endpoint)
 	// Remove only the legacy credential, never the filters following it.
 	parsed, err := url.Parse(claw402Path)

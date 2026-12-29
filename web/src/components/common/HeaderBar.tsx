@@ -69,7 +69,7 @@ export default function HeaderBar({
     { page: 'paper', path: ROUTES.paper, label: language === 'zh' ? '模拟' : 'Paper', auth: true },
     { page: 'models', path: ROUTES.models, label: language === 'zh' ? '模型' : 'Models', auth: true },
     { page: 'market', path: ROUTES.market, label: language === 'zh' ? '市场' : 'Market', auth: true },
-    { page: 'data', path: ROUTES.data, label: 'Data', auth: false },
+    { page: 'data', path: ROUTES.data, label: language === 'zh' ? '数据' : 'Data', auth: true },
     {
       page: 'traders',
       path: ROUTES.traders,

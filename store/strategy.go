@@ -660,7 +660,8 @@ func (Strategy) TableName() string { return "strategies" }
 
 // StrategyConfig strategy configuration details (JSON structure)
 type StrategyConfig struct {
-	Extensions *StrategyExtensions `json:"extensions,omitempty"`
+	PublicVenue string              `json:"public_venue,omitempty"`
+	Extensions  *StrategyExtensions `json:"extensions,omitempty"`
 	// Strategy type: "ai_trading" (default) or "grid_trading"
 	StrategyType string `json:"strategy_type,omitempty"`
 
@@ -708,6 +709,7 @@ func (c StrategyConfig) MarshalJSON() ([]byte, error) {
 	}
 
 	out := struct {
+		PublicVenue   string                 `json:"public_venue,omitempty"`
 		Extensions    *StrategyExtensions    `json:"extensions,omitempty"`
 		StrategyType  string                 `json:"strategy_type"`
 		Language      string                 `json:"language,omitempty"`
@@ -716,6 +718,7 @@ func (c StrategyConfig) MarshalJSON() ([]byte, error) {
 		PublishConfig *PublishStrategyConfig `json:"publish_config,omitempty"`
 	}{
 		StrategyType:  strategyType,
+		PublicVenue:   c.PublicVenue,
 		Extensions:    c.Extensions,
 		Language:      c.Language,
 		PublishConfig: c.PublishConfig,
@@ -740,6 +743,7 @@ func (c StrategyConfig) MarshalJSON() ([]byte, error) {
 // top-level AI fields are normalized into the Go compatibility fields.
 func (c *StrategyConfig) UnmarshalJSON(data []byte) error {
 	type rawStrategyConfig struct {
+		PublicVenue   string                 `json:"public_venue,omitempty"`
 		Extensions    *StrategyExtensions    `json:"extensions,omitempty"`
 		StrategyType  string                 `json:"strategy_type"`
 		Language      string                 `json:"language"`
@@ -760,6 +764,7 @@ func (c *StrategyConfig) UnmarshalJSON(data []byte) error {
 	}
 
 	c.StrategyType = raw.StrategyType
+	c.PublicVenue = raw.PublicVenue
 	c.Extensions = raw.Extensions
 	c.Language = raw.Language
 	c.GridConfig = raw.GridConfig

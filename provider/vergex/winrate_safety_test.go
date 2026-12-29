@@ -14,6 +14,7 @@ import (
 )
 
 func TestWinrateInvalidInputsNeverReachPayment(t *testing.T) {
+	t.Setenv("STARRY_PAID_DATA", "1")
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)

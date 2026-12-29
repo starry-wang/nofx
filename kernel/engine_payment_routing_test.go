@@ -37,6 +37,7 @@ func TestStrategyDataCannotFallBackToOriginWithoutFeeWallet(t *testing.T) {
 }
 
 func TestStrategyDataUsesConfiguredGateway(t *testing.T) {
+	t.Setenv("STARRY_PAID_DATA", "1")
 	key, _ := crypto.GenerateKey()
 	for _, useEnv := range []bool{false, true} {
 		t.Run(fmt.Sprint(useEnv), func(t *testing.T) {

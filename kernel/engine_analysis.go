@@ -89,7 +89,7 @@ func GetFullDecisionWithStrategy(ctx *Context, mcpClient mcp.AIClient, engine *S
 	enrichVergexDataWithStrategy(ctx, engine)
 
 	// Ensure OITopDataMap is initialized
-	if ctx.OITopDataMap == nil {
+	if ctx.OITopDataMap == nil && engineConfig.PublicVenue == "" {
 		ctx.OITopDataMap = make(map[string]*OITopData)
 		oiPositions, err := engine.nofxosClient.GetOITopPositions()
 		if err == nil {
