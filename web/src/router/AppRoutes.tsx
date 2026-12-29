@@ -11,6 +11,7 @@ import {
 } from 'react-router-dom'
 import MarketPulse from '../pages/MarketPulse'
 import PaperLab from '../pages/PaperLab'
+import ModelsPage from '../pages/ModelsPage'
 import SpotTestnet from '../components/SpotTestnet'
 import HeaderBar from '../components/common/HeaderBar'
 import { SiteFooter } from '../components/common/SiteFooter'
@@ -417,10 +418,10 @@ export function AppRoutes() {
     return <div className="min-h-screen bg-[#0b0e11] text-[#eaecef]">
       <header className="flex h-16 items-center gap-4 border-b border-[#2b3139] px-4 text-sm">
         <a href="/paper" className="font-bold text-[#f0b90b]">Starry Quant Lab</a>
-        <a href="/paper">日线模拟</a><a href="/market">市场</a>
+        <a href="/paper">日线模拟</a><a href="/models">模型</a><a href="/market">市场</a>
         <span className="ml-auto text-emerald-400">仅研究</span><button onClick={() => logout()}>退出</button>
       </header>
-      {pathname === ROUTES.market ? <MarketPulse /> : lab}
+      {pathname === ROUTES.models ? <ModelsPage key={user?.id} research /> : pathname === ROUTES.market ? <MarketPulse /> : lab}
       <footer className="p-4 text-center text-xs text-gray-400"><a href="https://github.com/starry-wang/nofx/tree/dev">Starry Quant Lab · AGPL 源码</a></footer>
     </div>
   }
@@ -428,6 +429,7 @@ export function AppRoutes() {
     <>
       <LegacyHashRedirect />
       <Routes>
+        <Route path={ROUTES.models} element={isAuthenticated ? <AppChrome currentPage="models"><ModelsPage key={user?.id} /></AppChrome> : <Navigate to={ROUTES.login} replace />} />
         <Route path={ROUTES.paper} element={isAuthenticated ? <AppChrome currentPage="paper">{lab}</AppChrome> : <Navigate to={ROUTES.login} replace />} />
         <Route path={ROUTES.market} element={isAuthenticated ? <AppChrome currentPage="market"><MarketPulse /></AppChrome> : <Navigate to={ROUTES.login} replace />} />
         <Route
@@ -459,7 +461,7 @@ export function AppRoutes() {
           path={ROUTES.setup}
           element={
             user ? (
-              <Navigate to={ROUTES.welcome} replace />
+              <Navigate to={ROUTES.models} replace />
             ) : systemConfig?.initialized ? (
               <Navigate to={ROUTES.login} replace />
             ) : (

@@ -58,9 +58,14 @@ func TestPlanningAI500PaidCacheAndUserIsolation(t *testing.T) {
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
 		c.Set("user_id", user)
-		c.Request = httptest.NewRequest("GET", "/api/planning/ai500", nil)
+		c.Request = httptest.NewRequest("GET", "/api/planning/ai500?ai_model_id="+user+"-model", nil)
 		s.handlePlanningAI500(c)
 		return w
+	}
+	for _, id := range []string{"", "bob-model"} {
+		if key, err := s.resolveStrategyDataWalletKey("alice", id); err != nil || key != "" {
+			t.Fatal("implicit or cross-account wallet selection")
+		}
 	}
 	for i := 0; i < 2; i++ {
 		w := request("alice")

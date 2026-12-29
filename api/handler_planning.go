@@ -419,7 +419,7 @@ func (s *Server) handlePlanningChat(c *gin.Context) {
 		return
 	}
 	ai, e := s.store.AIModel().Get(user, in.ModelID)
-	if e != nil || !ai.Enabled || ai.APIKey == "" {
+	if e != nil || ai.UserID != user || !ai.Enabled || ai.APIKey == "" {
 		planningError(c, errors.New("Select a configured and enabled NOFX AI model owned by the current user"))
 		return
 	}
@@ -477,6 +477,7 @@ func (s *Server) handlePlanningChat(c *gin.Context) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("X-Accel-Buffering", "no")
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 180*time.Second)
+	ctx = context.WithValue(ctx, planningModelKey{}, ai.ID)
 	defer cancel()
 	messages := append([]harness.History(nil), in.History...)
 	messages = append(messages, harness.History{Role: "user", Content: in.Message})
@@ -787,7 +788,8 @@ func (s *Server) handlePlanningPluginData(c *gin.Context) {
 		planningError(c, e)
 		return
 	}
-	result, e := registry.Read(c.Request.Context(), c.Query("plugin"), plugins.Request{Venue: ex.ExchangeType, Symbol: c.Query("symbol"), Window: window})
+	ctx := context.WithValue(c.Request.Context(), planningModelKey{}, c.Query("ai_model_id"))
+	result, e := registry.Read(ctx, c.Query("plugin"), plugins.Request{Venue: ex.ExchangeType, Symbol: c.Query("symbol"), Window: window})
 	if e != nil {
 		planningError(c, e)
 		return

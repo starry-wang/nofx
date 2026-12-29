@@ -395,6 +395,10 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   }
 
   const handleModelClick = (modelId: string) => {
+    if (allModels?.find(m => m.id === modelId)?.provider.startsWith('direct')) {
+      navigate(ROUTES.models)
+      return
+    }
     setInitialModelId(null)
     setEditingModel(modelId)
     setShowModelModal(true)
@@ -681,9 +685,7 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   }
 
   const handleAddModel = () => {
-    setInitialModelId(null)
-    setEditingModel(null)
-    setShowModelModal(true)
+    navigate(ROUTES.models)
   }
 
   const handleAddExchange = () => {

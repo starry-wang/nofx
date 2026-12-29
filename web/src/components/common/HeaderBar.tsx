@@ -67,6 +67,7 @@ export default function HeaderBar({
   }, [location.pathname])
   const tabs: { page: Page; path: string; label: string; auth: boolean }[] = [
     { page: 'paper', path: ROUTES.paper, label: language === 'zh' ? '模拟' : 'Paper', auth: true },
+    { page: 'models', path: ROUTES.models, label: language === 'zh' ? '模型' : 'Models', auth: true },
     { page: 'market', path: ROUTES.market, label: language === 'zh' ? '市场' : 'Market', auth: true },
     { page: 'data', path: ROUTES.data, label: 'Data', auth: false },
     {

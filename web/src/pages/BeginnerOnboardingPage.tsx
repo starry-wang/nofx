@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ArrowRight, Copy, RefreshCw, Shield, Wallet, X } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
@@ -19,7 +19,7 @@ export function BeginnerOnboardingPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [refreshingBalance, setRefreshingBalance] = useState(false)
-  const hasRequestedRef = useRef(false)
+  const [confirmed, setConfirmed] = useState(false)
   const isZh = language === 'zh'
 
   const loadOnboarding = async (showLoading: boolean) => {
@@ -63,14 +63,6 @@ export function BeginnerOnboardingPage() {
       }
     }
   }
-
-  useEffect(() => {
-    if (hasRequestedRef.current) {
-      return
-    }
-    hasRequestedRef.current = true
-    void loadOnboarding(true)
-  }, [])
 
   // Poll the balance while the user is depositing so the page updates on its
   // own. Uses the lightweight current-wallet endpoint (server caches 30s), not
@@ -127,6 +119,15 @@ export function BeginnerOnboardingPage() {
     markBeginnerOnboardingCompleted()
     navigate('/traders')
   }
+
+  if (!confirmed) return <div className="fixed inset-0 z-80 grid place-items-center bg-black/60 p-6">
+    <section className="grid max-w-md gap-5 rounded-xl bg-white p-6 text-slate-900">
+      <h2 className="text-xl font-bold">{isZh ? '选择模型来源' : 'Choose a model provider'}</h2>
+      <button className="rounded-lg bg-amber-400 p-3" onClick={()=>navigate('/models')}>{isZh ? '使用自有模型 · 不需要钱包' : 'Use your own model · No wallet'}</button>
+      <button className="rounded-lg border p-3" onClick={()=>{setConfirmed(true);void loadOnboarding(true)}}>{isZh ? '可选：创建或打开 Claw402 钱包' : 'Optional: create or open a Claw402 wallet'}</button>
+      <button onClick={handleContinue}>{isZh ? '跳过' : 'Skip'}</button>
+    </section>
+  </div>
 
   return (
     <div className="fixed inset-0 z-80">

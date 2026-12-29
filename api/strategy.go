@@ -754,7 +754,7 @@ func (s *Server) runRealAITest(c *gin.Context, engine *kernel.StrategyEngine, us
 		return "", fmt.Errorf("failed to get AI model: %w", err)
 	}
 
-	if !model.Enabled {
+	if model.UserID != userID || !model.Enabled {
 		return "", fmt.Errorf("AI model %s is not enabled", model.Name)
 	}
 
@@ -768,7 +768,7 @@ func (s *Server) runRealAITest(c *gin.Context, engine *kernel.StrategyEngine, us
 
 	aiClient := mcp.NewAIClientByProvider(provider)
 	if aiClient == nil {
-		aiClient = mcp.NewClient()
+		return "", fmt.Errorf("unsupported model provider")
 	}
 
 	// Payment providers ignore custom URL
@@ -789,5 +789,12 @@ func (s *Server) runRealAITest(c *gin.Context, engine *kernel.StrategyEngine, us
 }
 
 func (s *Server) resolveStrategyDataWalletKey(userID, selectedModelID string) (string, error) {
-	return s.store.AIModel().ResolveClaw402WalletKey(userID, selectedModelID)
+	if selectedModelID == "" {
+		return "", nil
+	}
+	model, err := s.store.AIModel().Get(userID, selectedModelID)
+	if err != nil || model.UserID != userID || model.Provider != "claw402" || !model.Enabled {
+		return "", nil
+	}
+	return string(model.APIKey), nil
 }

@@ -1,4 +1,5 @@
 export type Page =
+  | 'models'
   | 'paper'
   | 'market'
   | 'planning'
@@ -13,6 +14,7 @@ export type Page =
   | 'register'
 
 export const ROUTES = {
+  models: '/models',
   paper: '/paper',
   market: '/market',
   planning: '/frontier',
@@ -33,6 +35,7 @@ export const ROUTES = {
 } as const
 
 export const PAGE_PATHS: Record<Page, string> = {
+  models: ROUTES.models,
   paper: ROUTES.paper,
   market: ROUTES.market,
   planning: ROUTES.planning,

@@ -11,6 +11,11 @@ import type {
 import { API_BASE, httpClient, CryptoService } from './helpers'
 
 export const configApi = {
+  async testDirectModel(id: string): Promise<void> {
+    const result = await httpClient.post<{ok: boolean}>(`${API_BASE}/models/${encodeURIComponent(id)}/test`, {})
+    if (!result.success || !result.data?.ok) throw new Error('Model test failed')
+  },
+
   async getModelConfigs(): Promise<AIModel[]> {
     const result = await httpClient.get<AIModel[]>(`${API_BASE}/models`)
     if (!result.success) throw new Error('Failed to fetch model configs')

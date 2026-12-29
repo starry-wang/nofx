@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -43,6 +44,7 @@ type SafeModelConfig struct {
 // guaranteed to stay in sync with this shape — a mismatch there is what let
 // plaintext credentials reach the logs previously.
 type ModelConfigUpdate struct {
+	Name            string `json:"name,omitempty"`
 	Enabled         bool   `json:"enabled"`
 	APIKey          string `json:"api_key"`
 	CustomAPIURL    string `json:"custom_api_url"`
@@ -198,8 +200,13 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 
 	tradersToReload := make(map[string]bool)
 	for modelID, modelData := range req.Models {
+		direct := store.IsDirectModelKey(modelID)
+		if direct && !validDirectURL(modelData.CustomAPIURL) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "请使用可访问的 HTTPS Base URL，勿填写完整接口、查询参数或认证信息"})
+			return
+		}
 		// SSRF protection: validate custom_api_url before storing
-		if modelData.CustomAPIURL != "" {
+		if !direct && modelData.CustomAPIURL != "" {
 			cleanURL := strings.TrimSuffix(modelData.CustomAPIURL, "#")
 			if err := security.ValidateURL(cleanURL); err != nil {
 				logger.Warnf("Invalid custom_api_url for model %s: %v", modelID, err)
@@ -209,21 +216,31 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 		}
 
 		// Find traders using this AI model BEFORE updating
-		for candidateID := range modelIDCandidates(modelID) {
+		candidates := map[string]bool{modelID: true}
+		if !direct {
+			candidates = modelIDCandidates(modelID)
+		} else if store.IsDirectProvider(modelID) {
+			candidates = nil
+		}
+		for candidateID := range candidates {
 			traders, _ := s.store.Trader().ListByAIModelID(userID, candidateID)
 			for _, t := range traders {
 				tradersToReload[t.ID] = true
 			}
 		}
 
-		err := s.store.AIModel().Update(userID, modelID, modelData.Enabled, modelData.APIKey, modelData.CustomAPIURL, modelData.CustomModelName)
+		err := s.store.AIModel().UpdateWithName(userID, modelID, modelData.Name, modelData.Enabled, modelData.APIKey, modelData.CustomAPIURL, modelData.CustomModelName)
+		if errors.Is(err, store.ErrInvalidDirectModel) {
+			c.JSON(http.StatusBadRequest, gin.H{"error": "请核对模型配置；新增实例或更换地址必须填写 API Key"})
+			return
+		}
 		if err != nil {
 			SafeInternalError(c, fmt.Sprintf("Update model %s", modelID), err)
 			return
 		}
 	}
 
-	if !s.researchOnly {
+	if !s.researchOnly && len(tradersToReload) > 0 {
 		// Remove affected traders from memory BEFORE reloading to pick up new config
 		for traderID := range tradersToReload {
 			logger.Infof("🔄 Removing trader %s from memory to reload with new AI model config", traderID)
@@ -246,6 +263,9 @@ func (s *Server) handleUpdateModelConfigs(c *gin.Context) {
 func (s *Server) handleGetSupportedModels(c *gin.Context) {
 	// Return static list of supported AI models with default versions
 	supportedModels := []map[string]interface{}{
+		{"id": "directchat", "name": "OpenAI Chat Completions", "provider": "directchat", "defaultModel": ""},
+		{"id": "directresponses", "name": "OpenAI Responses", "provider": "directresponses", "defaultModel": ""},
+		{"id": "directanthropic", "name": "Anthropic Messages", "provider": "directanthropic", "defaultModel": ""},
 		{"id": "claw402", "name": "Claw402 (Base USDC)", "provider": "claw402", "defaultModel": "gpt-5.6"},
 	}
 

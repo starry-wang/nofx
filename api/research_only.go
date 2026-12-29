@@ -25,6 +25,7 @@ func (s *Server) setupResearchRoutes() {
 	p := g.Group("/", s.authMiddleware())
 	p.POST("/logout", s.handleLogout)
 	p.GET("/models", s.handleGetModelConfigs)
+	p.POST("/models/:id/test", s.handleDirectTest)
 	p.PUT("/models", s.handleUpdateModelConfigs)
 	p.GET("/strategies", s.handleGetStrategies)
 	p.GET("/strategies/active", s.handleGetActiveStrategy)

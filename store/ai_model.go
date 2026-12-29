@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -204,6 +205,9 @@ func (s *AIModelStore) Update(userID, id string, enabled bool, apiKey, customAPI
 }
 
 func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, apiKey, customAPIURL, customModelName string) error {
+	if IsDirectModelKey(id) {
+		return s.saveDirect(userID, id, name, enabled, apiKey, customAPIURL, customModelName)
+	}
 	// Try exact ID match first
 	var existingModel AIModel
 	err := s.db.Where("user_id = ? AND id = ?", userID, id).First(&existingModel).Error
@@ -295,7 +299,53 @@ func (s *AIModelStore) UpdateWithName(userID, id, name string, enabled bool, api
 	return s.db.Create(newModel).Error
 }
 
-// Create creates an AI model
+func IsDirectProvider(provider string) bool {
+	return provider == "directchat" || provider == "directresponses" || provider == "directanthropic"
+}
+
+func IsDirectModelKey(id string) bool {
+	return strings.HasPrefix(id, "direct-") || IsDirectProvider(id[strings.LastIndex(id, "_")+1:])
+}
+
+var ErrInvalidDirectModel = errors.New("invalid direct model or credentials")
+
+// Provider keys create a new instance. An instance ID is edit-only, never an
+// upsert or a lookup by provider: multiple gateways can use the same protocol.
+func (s *AIModelStore) saveDirect(userID, id, name string, enabled bool, apiKey, endpoint, modelName string) error {
+	name, endpoint, modelName, apiKey = strings.TrimSpace(name), strings.TrimRight(strings.TrimSpace(endpoint), "/"), strings.TrimSpace(modelName), strings.TrimSpace(apiKey)
+	if userID == "" || name == "" || len(name) > 256 || modelName == "" || len(modelName) > 256 || endpoint == "" || len(endpoint) > 2048 || len(apiKey) > 8192 || strings.ContainsAny(apiKey+modelName+name, "\r\n\x00") {
+		return ErrInvalidDirectModel
+	}
+	key := crypto.EncryptedString(apiKey)
+	if apiKey != "" {
+		if encoded, err := key.Value(); err != nil || encoded == apiKey {
+			return errors.New("storage encryption unavailable")
+		}
+	}
+	if IsDirectProvider(id) {
+		if apiKey == "" {
+			return ErrInvalidDirectModel
+		}
+		return s.db.Create(&AIModel{ID: "direct-" + uuid.NewString() + "_" + id, Provider: id, UserID: userID, Name: name, Enabled: enabled, APIKey: key, CustomAPIURL: endpoint, CustomModelName: modelName}).Error
+	}
+	updates := map[string]any{"name": name, "enabled": enabled, "custom_api_url": endpoint, "custom_model_name": modelName}
+	q := s.db.Model(&AIModel{}).Where("id=? AND user_id=? AND provider IN ?", id, userID, []string{"directchat", "directresponses", "directanthropic"})
+	if apiKey == "" {
+		// Check on the UPDATE itself to avoid reusing a key after a concurrent edit.
+		q = q.Where("custom_api_url=? AND api_key <> ''", endpoint)
+	} else {
+		updates["api_key"] = key
+	}
+	res := q.Updates(updates)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return ErrInvalidDirectModel
+	}
+	return nil
+}
+
 // ResolveClaw402WalletKey returns the claw402 wallet private key for a user.
 // If preferredModelID is non-empty and points to a claw402 model, its key is returned first.
 // Otherwise the first enabled claw402 model in the user's model list is used.
@@ -306,6 +356,9 @@ func (s *AIModelStore) ResolveClaw402WalletKey(userID, preferredModelID string) 
 		model, err := s.Get(userID, preferredModelID)
 		if err != nil {
 			return "", fmt.Errorf("failed to load selected AI model")
+		}
+		if IsDirectProvider(model.Provider) {
+			return "", nil
 		}
 		if model.Provider == "claw402" {
 			walletKey := string(model.APIKey)

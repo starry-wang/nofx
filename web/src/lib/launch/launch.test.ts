@@ -93,12 +93,14 @@ describe('describeLaunchFailures / failedLaunchChecks', () => {
 describe('pickTradingModel', () => {
   const base: Partial<AIModel> = { enabled: true }
 
-  it('prefers claw402 over other enabled models', () => {
+  it('uses direct inference instead of claw402', () => {
     const models = [
       { ...base, id: 'openai', provider: 'openai', has_api_key: true },
       { ...base, id: 'c402', provider: 'claw402', has_api_key: true },
     ] as AIModel[]
-    expect(pickTradingModel(models)?.id).toBe('c402')
+    expect(pickTradingModel(models)?.id).toBe('openai')
+    models[0].enabled = false
+    expect(pickTradingModel(models)).toBeNull()
   })
 
   it('accepts a claw402 model with only a wallet address', () => {

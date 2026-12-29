@@ -37,7 +37,8 @@ func (s *Server) planningPaidData(user string) func(context.Context, string, plu
 		if v, ok := cache[k]; ok && time.Since(v.at) < 5*time.Minute {
 			return append([]byte(nil), v.raw...), v.err
 		}
-		key, err := s.resolveStrategyDataWalletKey(user, "")
+		selected, _ := ctx.Value(planningModelKey{}).(string)
+		key, err := s.resolveStrategyDataWalletKey(user, selected)
 		if err != nil || key == "" {
 			return nil, errors.New("Configure a Claw402 fee wallet in NOFX settings to use paid data")
 		}
@@ -105,9 +106,11 @@ func (p *planningServices) planningEntryPolicy(user, venue, symbol, group string
 	return limits
 }
 
+type planningModelKey struct{}
+
 func (s *Server) handlePlanningAI500(c *gin.Context) {
 	user := c.GetString("user_id")
-	key, err := s.resolveStrategyDataWalletKey(user, "")
+	key, err := s.resolveStrategyDataWalletKey(user, c.Query("ai_model_id"))
 	if err != nil || key == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "Configure a Claw402 fee wallet to load AI500"})
 		return

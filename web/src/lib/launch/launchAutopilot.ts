@@ -35,10 +35,9 @@ export async function launchAutopilot(
     if (!model) {
       return {
         ok: false,
-        kind: 'setup',
+        kind: 'error',
         message:
-          'No enabled AI model is ready. Create or fund the Claw402 wallet first.',
-        setupTarget: 'claw402',
+          'Configure one enabled model at /models before launching.',
       }
     }
 
