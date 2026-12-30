@@ -99,8 +99,8 @@ export default function ModelsPage({
       start()
       setMessage(
         t(
-          '已保存。测试连接需单独确认。',
-          'Saved. Testing requires confirmation.'
+          '已保存。点击「测试连接」即可验证。',
+          'Saved. Click Test connection to verify.'
         )
       )
       await load()
@@ -114,13 +114,7 @@ export default function ModelsPage({
     }
   }
   async function test(m: AIModel) {
-    if (
-      busy ||
-      !window.confirm(
-        `${m.name} · ${m.customModelName}\n${m.customApiUrl}${protocols[m.provider as Protocol][1]}\n${t('使用已保存的配置发送测试请求，可能产生费用。继续？', 'Test the saved configuration? Provider charges may apply.')}`
-      )
-    )
-      return
+    if (busy) return
     setBusy(true)
     setMessage('')
     try {

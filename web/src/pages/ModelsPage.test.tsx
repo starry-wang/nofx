@@ -63,14 +63,13 @@ describe('Direct models', () => {
       expect(api.testDirectModel).not.toHaveBeenCalled()
     }
   )
-  it('requires confirmation before testing a saved model', async () => {
+  it('tests a saved model once without a dialog', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
     render(<ModelsPage />)
     const test = await screen.findByText('测试连接')
     fireEvent.click(test)
-    expect(api.testDirectModel).not.toHaveBeenCalled()
-    confirm.mockReturnValue(true)
-    fireEvent.click(test)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(api.testDirectModel).toHaveBeenCalledTimes(1)
     expect(api.testDirectModel).toHaveBeenCalledWith('instance')
     await screen.findByText(/连接成功/)
   })

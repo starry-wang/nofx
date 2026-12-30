@@ -1,8 +1,10 @@
 import { StrictMode } from 'react'
+import { LanguageProvider } from '../../contexts/LanguageContext'
+const render = (ui: React.ReactElement) => renderUI(ui, { wrapper: LanguageProvider })
 import {
   cleanup,
   fireEvent,
-  render,
+  render as renderUI,
   screen,
   waitFor,
 } from '@testing-library/react'

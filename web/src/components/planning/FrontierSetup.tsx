@@ -5,6 +5,7 @@ import {
 } from '../../lib/frontierAccounts'
 import { accountLabel } from '../../lib/frontierAccounts'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useLanguage } from '../../contexts/LanguageContext'
 import { QRCodeSVG } from 'qrcode.react'
 import { AIWalletBackup } from '../common/AIWalletBackup'
 import type { AIModel, Exchange } from '../../types'
@@ -76,6 +77,7 @@ export function FrontierSetup({
   onWalletState: (state: FeeWalletState) => void
   onComplete?: (step: 'ai' | 'exchange') => void
 }) {
+  const { language } = useLanguage()
   const [wallet, setWallet] = useState<Wallet | null>(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState('')
@@ -629,7 +631,7 @@ export function FrontierSetup({
                           walletAddress:
                             currentAccount.hyperliquidWalletAddr || '',
                         }}
-                        language="en"
+                        language={language}
                         isLoggedIn
                         variant="inline"
                         onSaved={savedExchange}
@@ -637,7 +639,7 @@ export function FrontierSetup({
                     </details>
                   ) : (
                     <HyperliquidWalletConnect
-                      language="en"
+                      language={language}
                       isLoggedIn
                       variant="inline"
                       onSaved={savedExchange}
@@ -709,7 +711,7 @@ export function FrontierSetup({
           }
           initialExchangeType={choice}
           allowedExchangeTypes={[choice]}
-          language="en"
+          language={language}
           onClose={() => setCex(false)}
           onDelete={() => {}}
           onSave={async (id, type, name, key, secret, passphrase, testnet) => {
@@ -750,7 +752,7 @@ export function FrontierSetup({
           allModels={ownAI}
           configuredModels={models}
           editingModelId={null}
-          language="en"
+          language={language}
           onClose={() => setOwnAI(null)}
           onDelete={() => {}}
           onSave={async (id, key, url, name) => {
