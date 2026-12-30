@@ -1,3 +1,4 @@
+import { DecisionReview, PublicPanel } from './DecisionReview'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CSSProperties } from 'react'
@@ -186,20 +187,6 @@ export function TerminalDashboard({
     () => api.getTraderConfig(traderId!, true),
     { refreshInterval: 120000, shouldRetryOnError: false }
   )
-  const { data: realFlow } = useSWR(
-    traderId ? ['flow-markets', traderId] : null,
-    () => api.getFlowMarkets(selectedTrader?.ai_model, 'mainnet', '1h', 50, true),
-    // paid x402 endpoint — poll slowly (5m) to conserve claw402 funds; the
-    // topology beam animation is client-side and stays fast regardless
-    { refreshInterval: 300000, shouldRetryOnError: false }
-  )
-  const { data: realSignalRank } = useSWR(
-    traderId ? ['signal-rank', traderId] : null,
-    () => api.getDirectionChangeLeaderboard(30, true),
-    // paid x402 endpoint — poll slowly (5m) to conserve claw402 funds
-    { refreshInterval: 300000, shouldRetryOnError: false }
-  )
-
   // Demo / showcase mode for product walkthroughs. Toggle with Shift+D (or the
   // discreet corner dot). Generates a fast, profitable-looking US-equity dataset
   // entirely client-side — it never touches the backend or any real account.
@@ -226,8 +213,8 @@ export function TerminalDashboard({
   const fullStats = on ? sim!.fullStats : realFullStats
   const history = on ? sim!.history : realHistory
   const config = on ? (sim!.config as unknown as typeof realConfig) : realConfig
-  const flow = on ? sim!.flow : realFlow
-  const signalRank = on ? sim!.signalRank : realSignalRank
+  const flow = on ? sim!.flow : undefined
+  const signalRank = on ? sim!.signalRank : undefined
 
   const latest = decisions && decisions.length > 0 ? decisions[0] : undefined
   const candidateCoins = latest?.candidate_coins ?? []
@@ -482,26 +469,19 @@ export function TerminalDashboard({
           </>
         )}
 
+        {!on && <DecisionReview key={traderId} records={decisions} />}
         {/* ── row 1: cost/liq map · live L2 order book · signal matrix (instrument selector)
               all three columns are locked to one fixed height so the row is always
               balanced; the K-line flexes to fill any remaining space ── */}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,0.95fr) minmax(0,1.05fr)' }}>
           <div style={{ ...sc, borderRight: cellBorder, height: ROW1_H, overflow: 'hidden' }}>
-            {/* cost/liq heatmap works for both synthetic (hip3_perp) and crypto
-                (perp) markets — pass the likely marketType; the component falls
-                back to the other one if the guess is wrong */}
-            <LiquidationMap
-              symbol={activeSym}
-              demo={on}
-              marketType={activeMarketType}
-              height={ROW1_H - 130}
-            />
+            {on ? <LiquidationMap symbol={activeSym} demo marketType={activeMarketType} height={ROW1_H - 130} /> : <PublicPanel key={activeSym} symbol={activeSym} />}
           </div>
           <div style={{ ...sc, borderRight: cellBorder, height: ROW1_H, overflow: 'hidden' }}>
             <OrderBook symbol={activeRequestSymbol} demo={on} markPrice={positions?.find((p) => baseLabel(p.symbol) === activeSym)?.entry_price} />
           </div>
           <div style={{ ...sc, height: ROW1_H, display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            <SignalMatrix items={signalRank?.items} max={18} active={activeSym} onSelect={setSelectedSym} />
+            {on ? <SignalMatrix items={signalRank?.items} max={18} active={activeSym} onSelect={setSelectedSym} /> : <div className="flex gap-3 items-center">K 线 {Array.from(new Set([...candidateCoins.map(baseLabel),'BTC','ETH'])).map(sym => <button type="button" key={sym} aria-pressed={sym===activeSym} style={{color:sym===activeSym?'#2454cd':'#53647a'}} onClick={()=>setSelectedSym(sym)}>{sym}</button>)}</div>}
             {/* the live K-line always sits under the selector and flexes to fill */}
             <div className="tm-rule" style={{ margin: '10px 0 8px' }} />
             <div style={{ flex: 1, minHeight: 0 }}>
@@ -511,18 +491,7 @@ export function TerminalDashboard({
         </div>
         <div className="tm-rule" />
 
-        {/* ── win-rate matrix (holder cost × win-rate grid, claw402 paid data).
-              Full-width panel under row 1; long/short grids side by side with
-              click-to-drill address lists. ── */}
-        <div style={sc}>
-          <WinrateMatrix
-            symbol={activeSym}
-            demo={on}
-            marketType={activeMarketType}
-          />
-        </div>
-        <div className="tm-rule" />
-
+        {on && <WinrateMatrix symbol={activeSym} demo marketType={activeMarketType} />}
         {/* orchestration topology — second row, full width (the agent workflow) */}
         <div style={sc}>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 4 }}>
@@ -711,15 +680,15 @@ export function TerminalDashboard({
         <div className="tm-rule" />
 
         {/* market net inflow (Vergex) · by-symbol history · edge profile — footer */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.2fr) minmax(0,0.9fr) minmax(0,0.9fr)' }}>
-          <div style={{ ...sc, borderRight: cellBorder }}>
+        <div style={{ display: 'grid', gridTemplateColumns: on ? '1.2fr 0.9fr 0.9fr' : '1fr 1fr' }}>
+          {on && <div style={{ ...sc, borderRight: cellBorder }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 10, marginBottom: 8 }}>
               <span className="tm-px" style={{ fontSize: 12 }}>Market net inflow</span>
               <span className="tm-sc">Market net inflow · {flow?.data?.window || '1h'} · Vergex</span>
               <span className="tm-sc" style={{ marginLeft: 'auto' }}>{flowItems.length} markets</span>
             </div>
             <FlowMarkets items={flowItems} window={flow?.data?.window} />
-          </div>
+          </div>}
           <div style={{ ...sc, borderRight: cellBorder }}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
               <span className="tm-px" style={{ fontSize: 11 }}>By symbol</span>

@@ -88,6 +88,8 @@ export interface DecisionRecord {
   tool_trace?: ToolTraceEntry[]
   timestamp: string
   cycle_number: number
+  raw_response?: string
+  ai_request_duration_ms?: number
   system_prompt: string
   input_prompt: string
   cot_trace: string
