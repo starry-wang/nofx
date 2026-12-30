@@ -19,8 +19,13 @@ describe('Telegram community links, independent of removed bot integration', () 
   it.each([
     ['site footer', <SiteFooter language="en" />],
     ['landing footer', <FooterSection language="en" />],
-    ['support page', <WhitelistFullPage />],
-  ])('retains a safe join link in the %s', (_name, element) => {
+  ])('keeps source links only in the %s', (_name, element) => {
+    render(<MemoryRouter>{element}</MemoryRouter>)
+    expect(screen.queryByRole('link', { name: /community|twitter/i })).toBeNull()
+    expect(screen.getAllByRole('link', {name:/AGPL/}).some(link => link.getAttribute('href') === 'https://github.com/starry-wang/nofx/tree/dev')).toBe(true)
+  })
+  it('retains the separate support page link', () => {
+    const element = <WhitelistFullPage />
     render(<MemoryRouter>{element}</MemoryRouter>)
     const links = screen.getAllByRole('link', { name: /community/i })
     for (const link of links) {

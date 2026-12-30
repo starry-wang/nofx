@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import useSWR from 'swr'
 import { ArrowUpRight, RefreshCw } from 'lucide-react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { DataPage } from './DataPage'
 import './MarketPulse.css'
 
 const ai =
@@ -61,6 +63,28 @@ const price = (v: number) =>
   v.toLocaleString('en-US', { maximumSignificantDigits: 7 })
 const opts = { refreshInterval: 60000, errorRetryCount: 2 }
 export default function MarketPulse() {
+  const [params] = useSearchParams()
+  const research = params.get('tab') === 'data'
+  return (
+    <div className="mp-shell">
+      <nav aria-label="市场视图" className="mp-tabs">
+        <h1>市场</h1>
+        <Link to="/market" aria-current={!research ? 'page' : undefined}>
+          现货与资讯
+        </Link>
+        <Link
+          to="/market?tab=data"
+          aria-current={research ? 'page' : undefined}
+        >
+          合约与研究
+        </Link>
+      </nav>
+      {research ? <DataPage /> : <Overview />}
+    </div>
+  )
+}
+
+function Overview() {
   const q = useSWR('okx', prices, { ...opts, refreshInterval: 10000 }),
     p = useSWR('panews', news, opts),
     k = useSWR('kr', news, opts),
@@ -181,7 +205,10 @@ export default function MarketPulse() {
           <section>
             <div className="mp-title">
               <h2>快讯</h2>
-              <button aria-label="刷新行情和快讯" onClick={() => feeds.forEach((f) => void f.mutate())}>
+              <button
+                aria-label="刷新行情和快讯"
+                onClick={() => feeds.forEach((f) => void f.mutate())}
+              >
                 <RefreshCw size={15} /> 刷新行情和快讯
               </button>
             </div>

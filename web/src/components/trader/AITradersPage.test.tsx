@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { AITradersPage } from './AITradersPage'
 const mocks = vi.hoisted(() => ({
   user: { id: 'user' },
@@ -106,10 +106,11 @@ beforeEach(() => {
   mocks.states.mockResolvedValue({ states: {} })
 })
 afterEach(cleanup)
+function CurrentPath() { return <output>{useLocation().pathname}</output> }
 const open = (path = '/traders') =>
   render(
     <MemoryRouter initialEntries={[path]}>
-      <AITradersPage />
+      <AITradersPage /><CurrentPath />
     </MemoryRouter>
   )
 it('starts with connections without mounting automated launch or writing configuration', async () => {
@@ -124,8 +125,7 @@ it('starts with connections without mounting automated launch or writing configu
   expect(mocks.launch).not.toHaveBeenCalled()
   expect(mocks.update).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'Add AI', exact: true }))
-  expect(screen.getByRole('dialog', { name: 'AI connection' })).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Close', exact: true }))
+  expect(screen.getByText('/models')).toBeVisible()
   fireEvent.click(
     screen.getByRole('button', { name: 'Add account', exact: true })
   )

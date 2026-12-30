@@ -119,25 +119,9 @@ function RecordCard({ record: r, open }: { record: Study; open: boolean }) {
   )
 }
 
-export function DataPage() {
+function useStudyRequest() {
   const { token } = useAuth()
-  const [symbol, setSymbol] = useState('BTCUSDT'),
-    [venue, setVenue] = useState('okx'),
-    [refresh, reload] = useState(0)
-  const [quote, setQuote] = useState<Quote>(),
-    [quoteError, setQuoteError] = useState('')
-  const [legacy, setLegacy] = useState<Named[]>([]),
-    [legacyId, setLegacyId] = useState(''),
-    [saved, setSaved] = useState('')
-  const [models, setModels] = useState<Named[]>([]),
-    [model, setModel] = useState(''),
-    [oracle, setOracle] = useState(false)
-  const [studies, setStudies] = useState<Study[]>([]),
-    [recent, setRecent] = useState('')
-  const [error, setError] = useState(''),
-    [pending, setPending] = useState(''),
-    [issues, setIssues] = useState<string[]>([])
-  const request = useCallback(
+  return useCallback(
     async <T,>(
       path: string,
       body?: object,
@@ -160,6 +144,115 @@ export function DataPage() {
     },
     [token]
   )
+}
+
+export function PublicStrategyCreator({
+  onCreated,
+}: {
+  onCreated?: (id: string) => void
+}) {
+  const request = useStudyRequest()
+  const [venue, setVenue] = useState('okx')
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState('')
+  const [legacy, setLegacy] = useState<Named[]>([]),
+    [legacyId, setLegacyId] = useState(''),
+    [saved, setSaved] = useState('')
+  useEffect(() => {
+    const ctrl = new AbortController()
+    request<{ legacy: Named[] }>('public-strategy', undefined, ctrl.signal)
+      .then((v) => {
+        if (!ctrl.signal.aborted) setLegacy(v.legacy || [])
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setError('旧策略读取失败，仍可创建基础模板。')
+      })
+    return () => ctrl.abort()
+  }, [request])
+  async function create() {
+    if (pending) return
+    setPending(true)
+    setSaved('')
+    setError('')
+    try {
+      const v = await request<Named>('public-strategy', {
+        venue,
+        legacyId: legacyId || undefined,
+      })
+      setSaved(v.name)
+      onCreated?.(v.id)
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <fieldset disabled={!!pending} className={box}>
+      <h2 className="font-semibold">公开数据策略模板</h2>
+      <p className={note}>
+        固定 BTC 与 ETH，来源 {venue.toUpperCase()}
+        。迁移仅新建未激活的私有模板，不覆盖原策略，也不复制旧选币算法、信号或参数。
+      </p>
+      <select
+        aria-label="行情来源"
+        className={input + ' w-full'}
+        value={venue}
+        onChange={(e) => {
+          setVenue(e.target.value)
+          setSaved('')
+        }}
+      >
+        <option value="okx">OKX</option>
+        <option value="binance">Binance</option>
+      </select>
+      <select
+        aria-label="迁移参考"
+        className={input + ' w-full'}
+        value={legacyId}
+        onChange={(e) => {
+          setLegacyId(e.target.value)
+        }}
+      >
+        <option value="">直接创建基础模板</option>
+        {legacy.map((x) => (
+          <option key={x.id} value={x.id}>
+            旧策略 · {x.name}
+          </option>
+        ))}
+      </select>
+      <button className={button} type="button" onClick={create}>
+        {pending ? '正在创建…' : legacyId ? '迁移为新模板' : '创建私有模板'}
+      </button>
+      {saved && (
+        <p role="status" className="text-sm text-emerald-800">
+          已创建「{saved}」，未激活。
+        </p>
+      )}
+      {error && (
+        <p className="text-sm text-amber-800" role="alert">
+          {error}
+        </p>
+      )}
+    </fieldset>
+  )
+}
+
+export function DataPage() {
+  const request = useStudyRequest()
+  const [symbol, setSymbol] = useState('BTCUSDT'),
+    [venue, setVenue] = useState('okx'),
+    [refresh, reload] = useState(0)
+  const [quote, setQuote] = useState<Quote>(),
+    [quoteError, setQuoteError] = useState('')
+  const [models, setModels] = useState<Named[]>([]),
+    [model, setModel] = useState(''),
+    [oracle, setOracle] = useState(false)
+  const [studies, setStudies] = useState<Study[]>([]),
+    [recent, setRecent] = useState('')
+  const [error, setError] = useState(''),
+    [pending, setPending] = useState(''),
+    [issues, setIssues] = useState<string[]>([])
   useEffect(() => {
     const ctrl = new AbortController(),
       signal = ctrl.signal
@@ -168,11 +261,6 @@ export function DataPage() {
         setIssues((x) => [...x, label + '读取失败，请重新加载页面'])
     }
     setIssues([])
-    request<{ legacy: Named[] }>('public-strategy', undefined, signal)
-      .then((v) => {
-        if (!signal.aborted) setLegacy(v.legacy || [])
-      })
-      .catch(() => warn('旧策略'))
     request<{ models: (Named & { provider: string })[] }>(
       'paper',
       undefined,
@@ -221,37 +309,27 @@ export function DataPage() {
       })
     return () => ctrl.abort()
   }, [request, symbol, venue, refresh])
-  async function create(kind: 'template' | 'study') {
+  async function create() {
     if (pending) return
     if (
-      kind === 'study' &&
       model &&
       !window.confirm(
         `将向 ${models.find((m) => m.id === model)?.name || model} 发送市场数据并请求 ${oracle ? '2' : '1'} 次分析，供应商可能计费。确认继续？`
       )
     )
       return
-    setPending(kind)
+    setPending('study')
     setError('')
-    setSaved('')
     try {
-      if (kind === 'template') {
-        const v = await request<Named>('public-strategy', {
-          venue,
-          legacyId: legacyId || undefined,
-        })
-        setSaved(v.name)
-      } else {
-        const v = await request<Study>('public-study', {
-          symbol,
-          venue,
-          oracle,
-          model,
-          confirmedCalls: model ? (oracle ? 2 : 1) : undefined,
-        })
-        setStudies((prev) => [v, ...prev.filter((r) => r.id !== v.id)])
-        setRecent(v.id)
-      }
+      const v = await request<Study>('public-study', {
+        symbol,
+        venue,
+        oracle,
+        model,
+        confirmedCalls: model ? (oracle ? 2 : 1) : undefined,
+      })
+      setStudies((prev) => [v, ...prev.filter((r) => r.id !== v.id)])
+      setRecent(v.id)
     } catch (e) {
       setError(message(e))
     } finally {
@@ -259,13 +337,16 @@ export function DataPage() {
     }
   }
   return (
-    <main className="min-h-screen bg-[#f6f8fc] px-4 py-6 text-[#192434]">
-      <div className="mx-auto max-w-6xl space-y-4">
+    <div className="mp-content text-[#192434]">
+      <div className="space-y-4">
         <header className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold">公开市场数据</h1>
+            <h2 className="text-lg font-semibold">永续合约行情</h2>
             <p className={note}>
-              只读研究 · 不下单 · 公开数据不可用时不切换到付费服务
+              只读研究，不下单或自动切换到付费数据。{' '}
+              <a href="/strategy" className="text-[#214fc9]">
+                去策略工作室创建模板 →
+              </a>
             </p>
           </div>
           <fieldset className="flex flex-wrap gap-2" disabled={!!pending}>
@@ -284,7 +365,6 @@ export function DataPage() {
               value={venue}
               onChange={(e) => {
                 setVenue(e.target.value)
-                setSaved('')
               }}
             >
               <option value="okx">OKX</option>
@@ -324,92 +404,51 @@ export function DataPage() {
             {x}
           </p>
         ))}
-        <div className="grid gap-4 md:grid-cols-2">
-          <fieldset disabled={!!pending} className={box}>
-            <h2 className="font-semibold">公开数据策略模板</h2>
-            <p className={note}>
-              固定 BTC 与 ETH，来源 {venue.toUpperCase()}
-              。迁移仅新建未激活的私有模板，不覆盖原策略，也不复制旧选币算法、信号或参数。
-            </p>
-            <select
-              aria-label="迁移参考"
-              className={input + ' w-full'}
-              value={legacyId}
-              onChange={(e) => {
-                setLegacyId(e.target.value)
-                setSaved('')
-              }}
-            >
-              <option value="">直接创建基础模板</option>
-              {legacy.map((x) => (
-                <option key={x.id} value={x.id}>
-                  旧策略 · {x.name}
-                </option>
-              ))}
-            </select>
-            <button className={button} onClick={() => create('template')}>
-              {pending === 'template'
-                ? '正在创建…'
-                : legacyId
-                  ? '迁移为新模板'
-                  : '创建私有模板'}
-            </button>
-            {saved && (
-              <p role="status" className="text-sm text-emerald-800">
-                已创建「{saved}」，未激活。
-              </p>
-            )}
-          </fieldset>
-          <fieldset disabled={!!pending} className={box}>
-            <div className="flex justify-between">
-              <h2 className="font-semibold">快照研究</h2>
-              <a href="/models" className="text-sm text-[#214fc9]">
-                管理模型 →
-              </a>
-            </div>
-            <select
-              aria-label="研究模型"
-              className={input + ' w-full'}
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-            >
-              <option value="">仅保存数据，不调用模型</option>
-              {models.map((x) => (
-                <option key={x.id} value={x.id}>
-                  {x.name}
-                </option>
-              ))}
-            </select>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={oracle}
-                onChange={(e) => setOracle(e.target.checked)}
-              />
-              附加 Digital Oracle 实时快照（BTC 市场背景）
-            </label>
-            <p className={note}>
-              提交时重新获取市场数据。
-              {model
-                ? (oracle
-                    ? '同一份数据分别做基础和增强分析，调用模型 2 次。'
-                    : '基础分析调用模型 1 次。') + '供应商可能计费。'
-                : '不消耗模型额度。'}
-              结果供研究，不是历史回测。
-            </p>
-            <button
-              className={button}
-              disabled={!quote}
-              onClick={() => create('study')}
-            >
-              {pending === 'study'
-                ? '正在保存…'
-                : model
-                  ? '分析并保存'
-                  : '保存快照'}
-            </button>
-          </fieldset>
-        </div>
+        <fieldset disabled={!!pending} className={box}>
+          <div className="flex justify-between">
+            <h2 className="font-semibold">快照研究</h2>
+            <a href="/models" className="text-sm text-[#214fc9]">
+              管理模型 →
+            </a>
+          </div>
+          <select
+            aria-label="研究模型"
+            className={input + ' w-full'}
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+          >
+            <option value="">仅保存数据，不调用模型</option>
+            {models.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={oracle}
+              onChange={(e) => setOracle(e.target.checked)}
+            />
+            附加 Digital Oracle 实时快照（BTC 市场背景）
+          </label>
+          <p className={note}>
+            提交时重新获取市场数据。
+            {model
+              ? (oracle
+                  ? '同一份数据分别做基础和增强分析，调用模型 2 次。'
+                  : '基础分析调用模型 1 次。') + '供应商可能计费。'
+              : '不消耗模型额度。'}
+            结果供研究，不是历史回测。
+          </p>
+          <button className={button} disabled={!quote} onClick={create}>
+            {pending === 'study'
+              ? '正在保存…'
+              : model
+                ? '分析并保存'
+                : '保存快照'}
+          </button>
+        </fieldset>
         {error && (
           <p role="alert" className="text-amber-800">
             {error}
@@ -426,6 +465,6 @@ export function DataPage() {
           )}
         </section>
       </div>
-    </main>
+    </div>
   )
 }

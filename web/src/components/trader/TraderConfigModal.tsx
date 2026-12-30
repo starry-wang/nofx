@@ -494,25 +494,14 @@ export function TraderConfigModal({
                 </div>
                 <div>
                   <label className="text-sm text-nofx-text block mb-2">
-                    {t('aiScanInterval', language)}
+                    {language === 'zh' ? 'Autopilot 扫描间隔' : 'Autopilot scan interval'}
+                    <select className="w-full mt-2 rounded border px-3 py-2" value={formData.scan_interval_minutes}
+                      onChange={e => handleInputChange('scan_interval_minutes', Number(e.target.value))}>
+                      {Array.from(new Set([5, 15, 30, traderData?.scan_interval_minutes])).map(n => n && <option key={n} value={n}>{n} {language === 'zh' ? '分钟' : 'min'}</option>)}
+                    </select>
                   </label>
-                  <input
-                    type="number"
-                    value={formData.scan_interval_minutes}
-                    onChange={(e) => {
-                      const parsedValue = Number(e.target.value)
-                      const safeValue = Number.isFinite(parsedValue)
-                        ? Math.max(3, parsedValue)
-                        : 3
-                      handleInputChange('scan_interval_minutes', safeValue)
-                    }}
-                    className="w-full px-3 py-2 bg-nofx-bg-lighter border border-nofx-gold/20 rounded-sm text-nofx-text focus:border-nofx-gold focus:outline-hidden"
-                    min="3"
-                    max="60"
-                    step="1"
-                  />
                   <p className="text-xs text-nofx-text-muted mt-1">
-                    {t('scanIntervalRecommend', language)}
+                    {language === 'zh' ? '保存不会启动交易。频率越高，模型调用次数可能越多。' : 'Saving does not start trading. Shorter intervals may increase model usage.'}
                   </p>
                 </div>
               </div>

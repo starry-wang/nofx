@@ -286,6 +286,10 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
   const handleEditTrader = async (traderId: string) => {
     try {
       const traderConfig = await api.getTraderConfig(traderId)
+      if (traderConfig.is_running !== false) {
+        toast.error(language === 'zh' ? '请先停止 Autopilot 再编辑' : 'Stop Autopilot before editing')
+        return
+      }
       setEditingTrader(traderConfig)
       setShowEditModal(true)
     } catch (error) {
@@ -311,7 +315,21 @@ export function AITradersPage({ onTraderSelect }: AITradersPageProps) {
         return
       }
 
+      const current = await api.getTraderConfig(editingTrader.trader_id)
+      if (current.is_running !== false || current.trader_id !== editingTrader.trader_id) {
+        toast.error(language === 'zh' ? '请先停止 Autopilot 再编辑' : 'Stop Autopilot before editing')
+        return
+      }
       const request = {
+        trading_symbols: current.trading_symbols,
+        custom_prompt: current.custom_prompt,
+        override_base_prompt: current.override_base_prompt,
+        system_prompt_template: current.system_prompt_template,
+        btc_eth_leverage: current.btc_eth_leverage,
+        altcoin_leverage: current.altcoin_leverage,
+        use_ai500: current.use_ai500,
+        use_oi_top: current.use_oi_top,
+        ...(data.exchange_id === current.exchange_id ? { initial_balance: current.initial_balance } : {}),
         name: data.name,
         ai_model_id: data.ai_model_id,
         exchange_id: data.exchange_id,

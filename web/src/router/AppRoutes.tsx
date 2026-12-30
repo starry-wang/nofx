@@ -23,10 +23,8 @@ import { SetupPage } from '../components/modals/SetupPage'
 import { CompetitionPage } from '../components/trader/CompetitionPage'
 import { AITradersPage } from '../components/trader/AITradersPage'
 import { TraderLaunchGuestPage } from '../components/trader/TraderLaunchGuestPage'
-import { FAQPage } from '../pages/FAQPage'
 import { LandingPage } from '../pages/LandingPage'
 import { BeginnerOnboardingPage } from '../pages/BeginnerOnboardingPage'
-import { DataPage } from '../pages/DataPage'
 import { SettingsPage } from '../pages/SettingsPage'
 import { StrategyStudioPage } from '../pages/StrategyStudioPage'
 import { TradingPlanningPage } from '../pages/TradingPlanningPage'
@@ -413,6 +411,7 @@ export function AppRoutes() {
   }
 
   const lab = <div key={user?.id} className="min-h-screen bg-[#f6f8fc] px-4 py-6 text-[#192434]"><PaperLab />{!systemConfig?.research_only && <SpotTestnet />}</div>
+  if (pathname === ROUTES.data) return <Navigate to="/market?tab=data" replace />
   if (systemConfig?.research_only) {
     if (pathname === ROUTES.resetPassword) return <ResetPasswordPage />
     if (pathname === ROUTES.register && !isAuthenticated) return <RegisterPage />
@@ -420,12 +419,12 @@ export function AppRoutes() {
     return <div className="min-h-screen bg-[#f6f8fc] text-[#192434]">
       <header className="flex flex-wrap min-h-16 py-2 items-center gap-3 bg-white border-b border-[#d7e0ee] px-4 text-sm">
         <a href="/paper" className="font-bold text-[#2152cc]">Starry Quant Lab</a>
-        <a href="/paper">{zh ? '日线模拟' : 'Paper'}</a><a href="/models">{zh ? '模型' : 'Models'}</a><a href="/market">{zh ? '市场' : 'Market'}</a><a href="/data">{zh ? '数据' : 'Data'}</a>
+        <a href="/paper">{zh ? '日线模拟' : 'Paper'}</a><a href="/models">{zh ? '模型' : 'Models'}</a><a href="/market">{zh ? '市场' : 'Market'}</a>
         <span className="ml-auto text-emerald-800">{zh ? '仅研究' : 'Research only'}</span>
         <button type="button" className="nofx-language" aria-label="中文 / English" onClick={() => setLanguage(zh ? 'en' : 'zh')}>{zh ? 'English' : '中文'}</button>
         <button onClick={() => logout()}>{zh ? '退出' : 'Sign out'}</button>
       </header>
-      {pathname === ROUTES.data ? <DataPage key={user?.id} /> : pathname === ROUTES.models ? <ModelsPage key={user?.id} research /> : pathname === ROUTES.market ? <MarketPulse /> : lab}
+      {pathname === ROUTES.models ? <ModelsPage key={user?.id} research /> : pathname === ROUTES.market ? <MarketPulse /> : lab}
       <footer className="p-4 text-center text-xs text-gray-600"><a href="https://github.com/starry-wang/nofx/tree/dev">Starry Quant Lab · AGPL 源码</a></footer>
     </div>
   }
@@ -433,8 +432,8 @@ export function AppRoutes() {
     <>
       <LegacyHashRedirect />
       <Routes>
-        <Route path={ROUTES.models} element={isAuthenticated ? <AppChrome currentPage="models"><ModelsPage key={user?.id} /></AppChrome> : <Navigate to={ROUTES.login} replace />} />
-        <Route path={ROUTES.paper} element={isAuthenticated ? <AppChrome currentPage="paper">{lab}</AppChrome> : <Navigate to={ROUTES.login} replace />} />
+        <Route path={ROUTES.models} element={isAuthenticated ? <AppChrome currentPage="traders"><ModelsPage key={user?.id} /></AppChrome> : <Navigate to={ROUTES.login} replace />} />
+        <Route path={ROUTES.paper} element={isAuthenticated ? <AppChrome currentPage="strategy">{lab}</AppChrome> : <Navigate to={ROUTES.login} replace />} />
         <Route path={ROUTES.market} element={isAuthenticated ? <AppChrome currentPage="market"><MarketPulse /></AppChrome> : <Navigate to={ROUTES.login} replace />} />
         <Route
           path="/planning"
@@ -465,28 +464,12 @@ export function AppRoutes() {
           path={ROUTES.setup}
           element={
             user ? (
-              <Navigate to={ROUTES.models} replace />
+              <Navigate to={ROUTES.traders} replace />
             ) : systemConfig?.initialized ? (
               <Navigate to={ROUTES.login} replace />
             ) : (
               <SetupPage />
             )
-          }
-        />
-        <Route
-          path={ROUTES.faq}
-          element={
-            <AppChrome currentPage="faq" showFooter={false} wrapInMain={false}>
-              <FAQPage />
-            </AppChrome>
-          }
-        />
-        <Route
-          path={ROUTES.data}
-          element={
-            isAuthenticated ? <AppChrome currentPage="data" showFooter={false}>
-              <DataPage key={user?.id} />
-            </AppChrome> : <Navigate to={ROUTES.login} replace />
           }
         />
         <Route

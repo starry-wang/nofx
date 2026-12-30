@@ -787,7 +787,9 @@ function CostLiquidationHeatmap({
   )
 }
 
-export function StrategyStudioPage() {
+import { StrategyWorkspace } from './StrategyWorkspace'
+export function StrategyStudioPage(){return <StrategyWorkspace/>}
+export function LegacyCommercialStudio() {
   const { token } = useAuth()
   const { language } = useLanguage()
   const navigate = useNavigate()

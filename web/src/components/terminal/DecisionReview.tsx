@@ -3,101 +3,178 @@ import useSWR from 'swr'
 import type { DecisionRecord } from '../../types'
 import { useAuth } from '../../contexts/AuthContext'
 
+import { History, LockKeyhole, Maximize2, Minimize2 } from 'lucide-react'
+import './decision-review.css'
+
+// Keep masking local to the view. Never persist full prompts or responses in browser storage.
 function mask(s: string) {
   return s
     .replace(
-      /((?:api[_ -]?key|secret|authorization|access_token|private_key)["']?\s*[:=]\s*["']?)(?:Bearer\s+)?[^\s"',}]+/gi,
+      /-----BEGIN [^\r\n]*PRIVATE KEY-----[\s\S]*?(?:-----END [^\r\n]*PRIVATE KEY-----|$)/gi,
+      '••••'
+    )
+    .replace(
+      /((?:api[_ -]?key|secret(?:[_ -]?key)?|authorization|access[_ -]?token|refresh[_ -]?token|private[_ -]?key|password|passphrase|signature)["']?\s*[:=]\s*)(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|(?:Bearer\s+|Basic\s+)?[^\s"',}&]+)/gi,
       '$1••••'
     )
-    .replace(/\bsk-[\w-]{10,}/g, '••••')
-}
-export function DecisionReview({ records }: { records?: DecisionRecord[] }) {
-  const [selected, set] = useState('')
-  const [tab, show] = useState(0)
-  const key = (x: DecisionRecord) => `${x.timestamp}-${x.cycle_number}`
-  const r = records?.find((x) => key(x) === selected) || records?.[0]
-  if (!r)
-    return (
-      <section className="p-4">
-        AI 决策回放 · {records ? '暂无已保存的决策' : '尚未获取决策记录'}
-      </section>
+    .replace(
+      /\b(?:Bearer\s+[^\s"',}]+|sk-[\w-]{10,}|0x[0-9a-f]{40,}|[\w.+-]+@[\w.-]+\.[a-z]{2,})/gi,
+      '••••'
     )
-  const entries = [
-    ['模型回复', r.raw_response],
-    ['用户输入', r.input_prompt],
-    ['系统提示', r.system_prompt],
-    ['解析结果', r.decision_json],
-    [
-      '执行日志',
-      [r.error_message, ...(r.execution_log || [])].filter(Boolean).join('\n'),
-    ],
-    [
-      '工具记录',
-      r.tool_trace?.length ? JSON.stringify(r.tool_trace, null, 2) : '',
-    ],
-  ]
+}
+const recordKey = (x: DecisionRecord) => `${x.timestamp}-${x.cycle_number}`
+function stamp(x: DecisionRecord) {
+  const d = new Date(x.timestamp)
+  return isNaN(d.getTime())
+    ? '时间未知'
+    : d.toLocaleString('zh-CN', {
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      })
+}
+function pretty(s?: string) {
+  if (!s) return ''
+  try {
+    return JSON.stringify(JSON.parse(s), null, 2)
+  } catch {
+    return s
+  }
+}
+export function DecisionReview({
+  records,
+  error = false,
+}: {
+  records?: DecisionRecord[]
+  error?: boolean
+}) {
+  const [selected, select] = useState('')
+  const [tab, show] = useState(0)
+  const [expanded, expand] = useState(false)
+  const r = records?.find((row) => recordKey(row) === selected) || records?.[0]
+  const entries = r
+    ? [
+        ['模型回复', r.raw_response],
+        ['用户输入', r.input_prompt],
+        ['系统提示', r.system_prompt],
+        ['解析结果', pretty(r.decision_json)],
+        [
+          '执行日志',
+          [r.error_message, ...(r.execution_log || [])]
+            .filter(Boolean)
+            .join('\n'),
+        ],
+        [
+          '工具记录',
+          r.tool_trace?.length ? JSON.stringify(r.tool_trace, null, 2) : '',
+        ],
+      ]
+    : []
+  const text = mask(entries[tab]?.[1] || '')
   return (
-    <section
-      className="p-4 border-b border-slate-200"
-      style={{ background: '#fff', color: '#192434' }}
-    >
-      <div className="flex flex-wrap items-center gap-3">
-        <strong>AI 决策回放</strong>
-        <select
-          aria-label="决策轮次"
-          value={key(r)}
-          onChange={(e) => set(e.target.value)}
-        >
-          {records?.map((x) => (
-            <option key={key(x)} value={key(x)}>
-              #{x.cycle_number} · {new Date(x.timestamp).toLocaleString()}
-            </option>
-          ))}
-        </select>
-        <span>
-          {r.success ? '决策成功' : '本轮异常'} ·{' '}
-          {r.ai_request_duration_ms
-            ? (r.ai_request_duration_ms / 1000).toFixed(2) + ' s'
-            : '耗时未知'}
-        </span>
+    <section className="dr-panel" aria-label="AI 决策回放">
+      <div className="dr-head">
+        <strong>
+          <History size={16} />
+          AI 决策回放
+        </strong>
+        {r && <span>最近 {records!.length} 轮 · 本地时间</span>}
         <small>
-          最近 {records?.length} 轮 · 仅回看，不调用模型或下单 ·
-          内容含账户信息，请勿公开分享
+          <LockKeyhole size={13} />
+          只读 · 不调用模型或下单 · 含账户信息，请勿分享
         </small>
       </div>
-      <div className="flex flex-wrap gap-2 my-3">
-        {entries.map(([label], i) => (
-          <button
-            key={label}
-            type="button"
-            aria-pressed={i === tab}
-            className="rounded px-3 py-1"
-            style={{
-              background: i === tab ? '#224fc5' : '#eef2fa',
-              color: i === tab ? 'white' : '#25395c',
-            }}
-            onClick={() => show(i)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <pre
-        key={key(r) + tab}
-        style={{
-          whiteSpace: 'pre-wrap',
-          overflowWrap: 'anywhere',
-          maxHeight: 285,
-          overflow: 'auto',
-          fontSize: 13,
-          lineHeight: 1.65,
-          background: '#f6f8fc',
-          padding: 12,
-          color: '#192434',
-        }}
-      >
-        {mask(entries[tab][1] || '本轮没有记录此项')}
-      </pre>
+      {error && (
+        <div role="alert" className="dr-warning">
+          决策读取失败。请检查登录状态和网络后刷新。
+          {r ? '下方为上次读取的记录。' : ''}
+        </div>
+      )}
+      {!r ? (
+        !error && (
+          <div className="dr-empty" role="status">
+            {records
+              ? '暂无已保存的决策，首轮分析完成后将在这里显示。'
+              : '尚未获取决策记录'}
+          </div>
+        )
+      ) : (
+        <div className="dr-grid">
+          <div className="dr-timeline" role="group" aria-label="决策轮次">
+            {records!.map((row) => (
+              <button
+                type="button"
+                className="dr-cycle"
+                key={recordKey(row)}
+                aria-pressed={row === r}
+                onClick={() => select(recordKey(row))}
+              >
+                <span>
+                  <b>#{row.cycle_number}</b>
+                  <em data-state={row.success ? 'ok' : 'fail'}>
+                    {row.success ? '成功' : '异常'}
+                  </em>
+                </span>
+                <time dateTime={row.timestamp}>{stamp(row)}</time>
+              </button>
+            ))}
+          </div>
+          <div className="dr-view">
+            <div className="dr-summary">
+              <strong>第 {r.cycle_number} 轮</strong>
+              <span>{stamp(r)}</span>
+              <span>
+                {r.ai_request_duration_ms
+                  ? (r.ai_request_duration_ms / 1000).toFixed(2) + ' s'
+                  : '耗时未知'}
+              </span>
+              <button
+                type="button"
+                aria-expanded={expanded}
+                onClick={() => expand(!expanded)}
+              >
+                {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+                {expanded ? '收起' : '展开阅读'}
+              </button>
+            </div>
+            {!r.success && tab !== 4 && (
+              <div role="status" className="dr-warning">
+                {mask(r.error_message || '本轮异常，请查看执行日志。')}
+              </div>
+            )}
+            <div className="dr-tabs" role="group" aria-label="记录内容">
+              {entries.map(([label], i) => (
+                <button
+                  type="button"
+                  key={label}
+                  aria-pressed={i === tab}
+                  onClick={() => show(i)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {text ? (
+              <pre
+                key={recordKey(r) + tab}
+                tabIndex={0}
+                aria-label={entries[tab][0]}
+                className="dr-body"
+                data-expanded={expanded}
+              >
+                {text}
+              </pre>
+            ) : (
+              <div role="status" className="dr-empty">
+                本轮没有记录此项
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   )
 }

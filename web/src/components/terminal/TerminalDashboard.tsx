@@ -473,7 +473,7 @@ export function TerminalDashboard({
         {/* ── row 1: cost/liq map · live L2 order book · signal matrix (instrument selector)
               all three columns are locked to one fixed height so the row is always
               balanced; the K-line flexes to fill any remaining space ── */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.1fr) minmax(0,0.95fr) minmax(0,1.05fr)' }}>
+        <div className="tm-market-row">
           <div style={{ ...sc, borderRight: cellBorder, height: ROW1_H, overflow: 'hidden' }}>
             {on ? <LiquidationMap symbol={activeSym} demo marketType={activeMarketType} height={ROW1_H - 130} /> : <PublicPanel key={activeSym} symbol={activeSym} />}
           </div>

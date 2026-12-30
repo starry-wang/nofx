@@ -1,5 +1,6 @@
+.mp-shell,
 .mp-root {
-  min-height: 100vh;
+  min-height: calc(100vh - 64px);
   background: #f6f8fc;
   color: #192434;
   font-size: 14px;
@@ -160,4 +161,31 @@
   .mp-major b {
     font-size: 19px;
   }
+}
+
+.mp-tabs {
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 3vw, 32px);
+  max-width: 1480px;
+  padding: 14px 4% 0;
+  margin: auto;
+  border-bottom: 1px solid #d7e0ee;
+  color: #52657c;
+}
+.mp-tabs h1 {
+  color: #192434;
+  font-size: 20px;
+  font-weight: 650;
+  margin-bottom: 4px;
+}
+.mp-tabs a {
+  font-weight: 600;
+  padding: 15px 0;
+  border-bottom: 2px solid transparent;
+}
+.mp-tabs a[aria-current],
+.mp-tabs a:hover {
+  color: #214fc9;
+  border-color: currentColor;
 }

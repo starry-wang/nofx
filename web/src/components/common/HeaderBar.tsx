@@ -67,36 +67,10 @@ export default function HeaderBar({
     setUserOpen(false)
   }, [location.pathname])
   const tabs: { page: Page; path: string; label: string; auth: boolean }[] = [
-    { page: 'paper', path: ROUTES.paper, label: language === 'zh' ? '模拟' : 'Paper', auth: true },
-    { page: 'models', path: ROUTES.models, label: language === 'zh' ? '模型' : 'Models', auth: true },
     { page: 'market', path: ROUTES.market, label: language === 'zh' ? '市场' : 'Market', auth: true },
-    { page: 'data', path: ROUTES.data, label: language === 'zh' ? '数据' : 'Data', auth: true },
-    {
-      page: 'traders',
-      path: ROUTES.traders,
-      label: t('configNav', language),
-      auth: true,
-    },
-    { page: 'planning', path: ROUTES.planning, label: 'Frontier', auth: true },
-    {
-      page: 'trader',
-      path: ROUTES.dashboard,
-      label: t('dashboardNav', language),
-      auth: true,
-    },
-    {
-      page: 'strategy',
-      path: ROUTES.strategy,
-      label: t('strategyNav', language),
-      auth: true,
-    },
-    {
-      page: 'competition',
-      path: ROUTES.competition,
-      label: t('realtimeNav', language),
-      auth: true,
-    },
-    { page: 'faq', path: ROUTES.faq, label: language === 'zh' ? '帮助' : 'Help', auth: false },
+    { page: 'strategy', path: ROUTES.strategy, label: t('strategyNav', language), auth: true },
+    { page: 'traders', path: ROUTES.traders, label: t('configNav', language), auth: true },
+    { page: 'trader', path: ROUTES.dashboard, label: t('dashboardNav', language), auth: true },
   ]
   const open = (tab: (typeof tabs)[number]) => {
     if (tab.auth && !isLoggedIn) {
@@ -171,24 +145,9 @@ export default function HeaderBar({
                   >
                     <Settings size={16} /> {language === 'zh' ? '账号设置' : 'Account settings'}
                   </button>
-                  {[
-                    { name: 'GitHub', href: OFFICIAL_LINKS.github },
-                    { name: 'X / Twitter', href: OFFICIAL_LINKS.twitter },
-                    {
-                      name: 'Telegram Community',
-                      href: OFFICIAL_LINKS.telegram,
-                    },
-                  ].map((link) => (
-                    <a
-                      key={link.name}
-                      href={link.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {link.name}
-                      <ExternalLink size={14} />
-                    </a>
-                  ))}
+                  <button type="button" onClick={() => navigate(ROUTES.planning)}>Frontier</button>
+                  <button type="button" onClick={() => navigate(ROUTES.competition)}>{t('realtimeNav', language)}</button>
+                  <a href={OFFICIAL_LINKS.github} target="_blank" rel="noopener noreferrer">GitHub <ExternalLink size={14} /></a>
                   {onLogout && (
                     <button
                       className="nofx-sign-out"

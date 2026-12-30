@@ -6,7 +6,9 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { beforeEach, afterEach, it, expect, vi } from 'vitest'
-import { DataPage } from './DataPage'
+import { DataPage, PublicStrategyCreator } from './DataPage'
+import MarketPulse from './MarketPulse'
+import { MemoryRouter } from 'react-router-dom'
 vi.mock('../contexts/AuthContext', () => ({
   useAuth: () => ({ token: 'fixture' }),
 }))
@@ -31,7 +33,7 @@ beforeEach(() => {
           }
         : url === '/api/public-strategy'
           ? body
-            ? { name: 'new' }
+            ? { name: 'new', id: 'copy' }
             : { legacy: [{ id: 'old', name: '历史' }] }
           : url === '/api/paper'
             ? {
@@ -57,12 +59,37 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-it('distinguishes null from zero and creates a separate template with selected venue', async () => {
-  render(<DataPage />)
+it('opens market research without fetching templates or triggering model calls', async () => {
+  render(
+    <MemoryRouter initialEntries={['/market?tab=data']}>
+      <MarketPulse />
+    </MemoryRouter>
+  )
   await screen.findByText('暂无数据')
   screen.getByText('0')
   screen.getByText('持仓数据缺失')
   screen.getByText('商业数据已关闭')
+  expect(screen.getByText('合约与研究').getAttribute('aria-current')).toBe(
+    'page'
+  )
+  expect(screen.getByText('现货与资讯').getAttribute('href')).toBe('/market')
+  expect(screen.getByText(/去策略工作室/).getAttribute('href')).toBe(
+    '/strategy'
+  )
+  expect(screen.queryByLabelText('迁移参考')).toBeNull()
+  expect(
+    vi
+      .mocked(fetch)
+      .mock.calls.some(
+        ([url]) =>
+          url === '/api/public-strategy' || String(url).startsWith('/pulse/')
+      )
+  ).toBe(false)
+  expect(posts).toHaveLength(0)
+})
+it('creates a separate template from strategy studio with selected venue', async () => {
+  const created = vi.fn()
+  render(<PublicStrategyCreator onCreated={created} />)
   await screen.findByText('旧策略 · 历史')
   fireEvent.change(screen.getByLabelText('行情来源'), {
     target: { value: 'binance' },
@@ -73,6 +100,7 @@ it('distinguishes null from zero and creates a separate template with selected v
   fireEvent.click(screen.getByText('迁移为新模板'))
   await screen.findByText(/已创建/)
   expect(posts).toEqual([{ venue: 'binance', legacyId: 'old' }])
+  expect(created).toHaveBeenCalledWith('copy')
 })
 it('defaults to data only and does not offer wallet inference', async () => {
   render(<DataPage />)

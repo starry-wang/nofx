@@ -16,7 +16,7 @@ describe('Language preference', () => {
   it('respects saved Chinese on first render', () => {
     localStorage.setItem('language', 'zh')
     mount()
-    expect(screen.getByText('模拟')).toBeTruthy()
+    expect(screen.getByText('市场')).toBeTruthy()
     expect(document.documentElement.lang).toBe('zh-CN')
   })
   it('switches languages from navigation and survives remount', () => {
@@ -27,7 +27,7 @@ describe('Language preference', () => {
     view.unmount()
     mount()
     fireEvent.click(screen.getByText('English'))
-    expect(screen.getByText('Paper')).toBeTruthy()
+    expect(screen.getByText('Market')).toBeTruthy()
     expect(document.documentElement.lang).toBe('en')
     expect(localStorage.getItem('language')).toBe('en')
   })
